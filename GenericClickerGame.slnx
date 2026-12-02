@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/GenericClickerGame_Modloader/">
+    <Project Path="GenericClickerGame_Modloader/ModLoaderInstaller.csproj" />
+  </Folder>
+  <Folder Name="/GenericClickerGame_Modloader/Source/">
+    <Project Path="GenericClickerGame_Modloader/Source/GenericClickerGame.ModLoader.csproj" />
+  </Folder>
+  <Project Path="GenericClickerGame/GenericClickerGame.csproj" />
+  <Project Path="GenericClickerGame_Android/GenericClickerGame_Android.csproj" />
+</Solution>

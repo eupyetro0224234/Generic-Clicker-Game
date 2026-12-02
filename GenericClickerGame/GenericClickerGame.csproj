@@ -1,0 +1,49 @@
+
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <DebugType>none</DebugType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <RollForward>Major</RollForward>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <TieredCompilation>false</TieredCompilation>
+  </PropertyGroup>
+  <PropertyGroup>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Icon.ico</ApplicationIcon>
+    <AssemblyTitle>Generic Clicker Game</AssemblyTitle>
+    <AssemblyName>Generic Clicker Game</AssemblyName>
+    <Product>Generic Clicker Game</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Remove="Icon.ico" />
+    <None Remove="Icon.bmp" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Icon.ico">
+      <LogicalName>Icon.ico</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Icon.bmp">
+      <LogicalName>Icon.bmp</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.*" />
+    <PackageReference Include="MonoGame.Content.Builder.Task" Version="3.8.*" />
+  </ItemGroup>
+
+  <Target Name="RemoveDebugRuntimeFiles" AfterTargets="Publish">
+    <ItemGroup>
+      <_DebugRuntimeFile Include="$(PublishDir)createdump.exe;$(PublishDir)mscordbi.dll;$(PublishDir)mscordaccore*.dll;$(PublishDir)Microsoft.DiaSymReader.Native.*.dll;$(PublishDir)clrgc.dll;$(PublishDir)clrgcexp.dll" />
+    </ItemGroup>
+    <Delete Files="@(_DebugRuntimeFile)" />
+  </Target>
+
+  <Target Name="CleanEverything" AfterTargets="Clean">
+    <RemoveDir Directories="$(MSBuildProjectDirectory)\bin" />
+    <RemoveDir Directories="$(MSBuildProjectDirectory)\obj" />
+    <RemoveDir Directories="$(MSBuildProjectDirectory)\Content\bin" />
+    <RemoveDir Directories="$(MSBuildProjectDirectory)\Content\obj" />
+  </Target>
+</Project>

@@ -1,0 +1,12 @@
+GCGModloader_Mods
+.github
+build.py
+build.txt
+bin
+obj
+.config
+GenericClickerGame_Android
+GenericClickerGame_Backend
+GenericClickerGame_Modloader
+GenericClickerGame.keystore
+0.0.01

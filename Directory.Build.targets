@@ -1,0 +1,28 @@
+
+<Project>
+  <Target Name="Clean"
+          AfterTargets="Clean">
+    <PropertyGroup>
+      <ModloaderGameDir>$(MSBuildThisFileDirectory)GenericClickerGame_Modloader\Game\</ModloaderGameDir>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <FoldersToClean Include="$(MSBuildThisFileDirectory)GenericClickerGame\**\bin" />
+      <FoldersToClean Include="$(MSBuildThisFileDirectory)GenericClickerGame\**\obj" />
+      <FoldersToClean Include="$(MSBuildThisFileDirectory)GenericClickerGame_Android\**\bin" />
+      <FoldersToClean Include="$(MSBuildThisFileDirectory)GenericClickerGame_Android\**\obj" />
+      <FoldersToClean Include="$(MSBuildThisFileDirectory)GenericClickerGame_Backend\**\bin" />
+      <FoldersToClean Include="$(MSBuildThisFileDirectory)GenericClickerGame_Backend\**\obj" />
+    </ItemGroup>
+
+    <RemoveDir Directories="@(FoldersToClean)" />
+
+    <ItemGroup Condition="Exists('$(ModloaderGameDir)')">
+      <ModloaderGameFiles Include="$(ModloaderGameDir)**\*" />
+      <ModloaderGameFolders Include="$([System.IO.Directory]::GetDirectories('$(ModloaderGameDir)'))" />
+    </ItemGroup>
+
+    <Delete Files="@(ModloaderGameFiles)" ContinueOnError="true" />
+    <RemoveDir Directories="@(ModloaderGameFolders)" ContinueOnError="true" />
+  </Target>
+</Project>
