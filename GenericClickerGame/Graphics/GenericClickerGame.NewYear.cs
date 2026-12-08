@@ -6,18 +6,12 @@ using GenericClickerGame.Shapes;
 
 namespace GenericClickerGame;
 
-/// <summary>
-/// Efeito do evento de Ano Novo, usando a sprite sheet "Events/NewYear" (1024x512):
-/// - metade esquerda: foguete, que substitui o cursor do mouse enquanto o evento esta ativo;
-/// - metade direita: explosao de fogos, que aparece a cada clique no botao.
-/// </summary>
 public sealed class NewYearEffect
 {
     private const int MaxExplosions = 24;
     private const float ExplosionSeconds = 0.75f;
     private const byte OpaqueAlpha = 16;
 
-    // Onde fica o brilho central da explosao dentro da metade direita da sprite (0..1).
     private static readonly Vector2 BurstCenter = new(0.52f, 0.55f);
 
     private struct Explosion
@@ -32,12 +26,9 @@ public sealed class NewYearEffect
     private readonly List<Explosion> _explosions = new();
     private Texture2D _texture;
 
-    // Area do foguete dentro da sprite (sem as margens transparentes) e o ponto da "ponta",
-    // que e onde o clique realmente acontece.
     private Rectangle _cursorSource;
     private Vector2 _cursorHotspot;
 
-    /// <summary>Sprite sheet "Events/NewYear": foguete na metade esquerda, explosao na direita.</summary>
     public Texture2D Texture
     {
         get => _texture;
@@ -48,7 +39,6 @@ public sealed class NewYearEffect
         }
     }
 
-    /// <summary>True enquanto o evento de Ano Novo esta em andamento.</summary>
     public bool Active { get; set; }
 
     public void Update(float deltaSeconds)
@@ -74,7 +64,6 @@ public sealed class NewYearEffect
         }
     }
 
-    /// <summary>Solta uma explosao de fogos na posicao do clique (so com o evento ativo).</summary>
     public void Spawn(Vector2 position)
     {
         if (!Active || _texture == null)
@@ -113,7 +102,6 @@ public sealed class NewYearEffect
         {
             float t = Math.Clamp(explosion.Age / ExplosionSeconds, 0f, 1f);
 
-            // Abre rapido no comeco (ease-out) e continua crescendo devagar enquanto some.
             float open = Math.Min(1f, t / 0.35f);
             float grow = 1f - (1f - open) * (1f - open) * (1f - open);
             float scale = (0.2f + 0.8f * grow + 0.12f * t) * baseSize / source.Height;
@@ -136,7 +124,6 @@ public sealed class NewYearEffect
         spriteBatch.End();
     }
 
-    /// <summary>Altura em pixels do foguete desenhado (0 se o cursor customizado nao esta ativo).</summary>
     public int CursorDrawHeight(int viewportWidth, int viewportHeight)
     {
         if (!Active || _texture == null || _cursorSource.IsEmpty)
@@ -150,7 +137,6 @@ public sealed class NewYearEffect
         return (int)MathF.Ceiling((_cursorSource.Height - _cursorHotspot.Y) * scale);
     }
 
-    /// <summary>Desenha o foguete no lugar do cursor. Deve ser chamado por ultimo, por cima de tudo.</summary>
     public void DrawCursor(SpriteBatch spriteBatch, Point mouse, bool pressed, int viewportWidth, int viewportHeight)
     {
         if (!Active || _texture == null || _cursorSource.IsEmpty)
@@ -180,10 +166,6 @@ public sealed class NewYearEffect
         spriteBatch.End();
     }
 
-    /// <summary>
-    /// Procura o foguete na metade esquerda da sprite: recorta as margens transparentes e acha a ponta
-    /// (o pixel opaco mais perto do canto superior esquerdo), que vira o ponto de clique do cursor.
-    /// </summary>
     private void AnalyzeCursor()
     {
         _cursorSource = Rectangle.Empty;
@@ -237,7 +219,6 @@ public sealed class NewYearEffect
         }
         catch
         {
-            // Se nao der para ler os pixels, usa a metade esquerda inteira com a ponta no canto.
         }
 
         _cursorSource = new Rectangle(0, 0, half, height);

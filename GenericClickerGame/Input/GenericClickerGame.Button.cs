@@ -76,7 +76,6 @@ public class Button
 
     public Point ClickPosition { get; private set; }
 
-    // Android: true no quadro em que um 2º dedo tocou o botão (com outro já nele) com o Multitoque desativado.
     public bool MultiTouchAttempted { get; private set; }
 
     private readonly List<Point> _clickPositions = new();
@@ -149,7 +148,6 @@ public class Button
 
             bool heldClick = DetectHoldClick(HoldClickInterval > 0f && touchHeld, dt);
 
-            // Roda, botao direito e botao do meio de um mouse fisico conectado ao celular (cada um respeita sua configuracao).
             bool wheelClick = DetectAndroidMouseExtraClick(dt, out Point wheelPoint);
 
             clicked = touchPressed || heldClick || wheelClick;
@@ -220,8 +218,6 @@ public class Button
     private bool _rightPressStartedOnButton;
     private bool _middlePressStartedOnButton;
 
-    // Guarda se o clique atual começou em cima do botão. Segurar fora e arrastar
-    // pra dentro não deve iniciar o click ao segurar.
     private void UpdatePressOrigin(MouseState mouseState, bool mouseOverButton)
     {
         if (mouseState.LeftButton == ButtonState.Pressed)
@@ -370,7 +366,6 @@ public class Button
             {
                 if (_activeTouchId.HasValue || _frameClicks.Count > 0)
                 {
-                    // Já tem um dedo no botão e outro tentou clicar: tentativa de multitoque.
                     MultiTouchAttempted = true;
                     continue;
                 }
@@ -398,8 +393,6 @@ public class Button
                 continue;
             }
 
-            // Só segura se o dedo começou o toque em cima do botão.
-            // Dedo que começou fora e foi arrastado pra dentro não inicia.
             if (!_buttonFingerIds.Contains(pointer.Id))
             {
                 continue;
@@ -528,7 +521,6 @@ public class Button
 
             if (_previousTouchIds.Contains(touch.Id))
             {
-                // Só segura se o dedo começou o toque em cima do botão.
                 if (!_buttonFingerIds.Contains(touch.Id))
                 {
                     continue;

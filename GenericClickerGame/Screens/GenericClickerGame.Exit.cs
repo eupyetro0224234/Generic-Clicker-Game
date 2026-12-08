@@ -96,7 +96,6 @@ public class Exit
 
     public bool Active { get; private set; }
 
-    // 0 a 1: quanto a tela já escureceu no fade de saída (depois de confirmar). Usado pra apagar o aviso de atualização junto.
     public float QuitFadeAlpha => _exitAlpha;
 
     public bool DetectedConsole { get; private set; }
@@ -300,8 +299,6 @@ public class Exit
             {
                 if (OperatingSystem.IsAndroid() && AndroidQuit.Available)
                 {
-                    // Deixa alguns quadros 100% pretos serem desenhados antes de fechar, senao o Android
-                    // tira a miniatura dos apps recentes de um quadro ainda um pouco transparente.
                     _blackFrames++;
 
                     if (!_quitSent && _blackFrames >= BlackFramesBeforeQuit)
@@ -369,7 +366,6 @@ public class Exit
             return;
         }
 
-        // Com teclado fisico nao abre o teclado virtual: o dialogo fica parado no lugar, como no PC.
         if (justClicked && OperatingSystem.IsAndroid() && !RawTouch.HardwareKeyboard && _inputRect.Contains(mouseState.Position))
         {
             OpenKeyboard();
@@ -710,10 +706,6 @@ public class Exit
         spriteBatch.End();
     }
 
-    /// <summary>
-    /// Desenha a tela de saída com o fundo borrado AO VIVO: a cena (já renderizada em "scene") é desenhada nítida,
-    /// borrada em tempo real e coberta pela caixa. O fundo continua se mexendo por trás do blur.
-    /// </summary>
     public void DrawLive(SpriteBatch spriteBatch, Texture2D scene)
     {
         if (!Active)
@@ -754,7 +746,6 @@ public class Exit
             spriteBatch.Draw(_blurResult, full, Color.White.WithAlpha(alpha));
         }
 
-        // Escurece o fundo (com ou sem blur).
         spriteBatch.Draw(_pixel, full, Color.Black.WithAlpha(alpha * (100f / 255f)));
     }
 
@@ -770,7 +761,6 @@ public class Exit
 
         var promptSize = _promptFont.MeasureString(prompt) * _promptTextScale;
 
-        // Com a linha do tempo, a pergunta fica no alto; sem ela, centraliza entre o topo da caixa e o campo de texto.
         float promptCenterY = timeText != null
             ? _bgRect.Y + Math.Max(8, (int)Math.Round(44f * _uiScale))
             : (_bgRect.Y + _inputRect.Y) / 2f;

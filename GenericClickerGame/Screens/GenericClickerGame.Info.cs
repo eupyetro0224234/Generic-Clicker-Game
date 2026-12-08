@@ -37,7 +37,6 @@ public class Info
 
     private static string ServerVersionUrl => ServerPlatformUrl("version");
 
-    // O servidor tem uma pasta por plataforma: /android/... e /pc/...
     public static string ServerPlatformUrl(string resource) =>
         $"{ServerBaseUrl}/{(OperatingSystem.IsAndroid() ? "android" : "pc")}/{resource}";
     private const string UpdateAvailableSaveSection = "update_available_version";
@@ -45,7 +44,6 @@ public class Info
     private const string CheckedAppVersionSaveSection = "update_checked_app_version";
     private const string ChangelogSaveSection = "changelog_cache";
     private const string ChangelogLastCheckSaveSection = "changelog_last_check_utc";
-    // "1" quando a última checagem falhou: na próxima abertura procura de novo, sem esperar as 24h.
     private const string CheckPendingSaveSection = "update_check_pending";
     private static readonly TimeSpan ChangelogCheckInterval = TimeSpan.FromHours(24);
     private static readonly HttpClient ChangelogHttpClient = new HttpClient
@@ -79,7 +77,7 @@ public class Info
 
     private const string GameName = "Generic Clicker Game";
     private const string Author = "ehopyetro";
-    public const string CurrentGameVersion = "0.7";
+    public const string CurrentGameVersion = "0.7.1";
     private const string Version = "v" + CurrentGameVersion;
     private const string GitHubUrl = "https://github.com/eupyetro0224234/Generic-Clicker-Game";
     public const string ItchUrl = "https://eupyetro022.itch.io/generic-clicker-game";
@@ -118,7 +116,6 @@ public class Info
     private float _changelogScroll;
     private float _changelogMaxScroll;
 
-    // Altura total do conteúdo do changelog, medida ANTES de desenhar (cache).
     private float _changelogContentHeight;
     private ChangelogEntry[] _changelogMeasuredFor;
     private float _changelogMeasuredWidth = -1f;
@@ -131,7 +128,6 @@ public class Info
     private float _digitCenterRatio = -1f;
     private float _digitHeightRatio = -1f;
 
-    private const long TapLongPressMs = 350;
     private const int TapNone = 0;
     private const int TapClose = 1;
     private const int TapVersion = 2;
@@ -174,20 +170,11 @@ public class Info
         Layout();
     }
 
-    // Versão mais nova que a do jogo que o servidor anunciou (null = nenhuma).
-    // Vem do save enquanto não passam 24h entre as checagens, então o aviso
-    // continua aparecendo nas próximas aberturas até o jogo ser atualizado.
     private volatile string _availableUpdateVersion;
 
-    // Checagem com o jogo aberto: se o jogo ficar aberto por mais de 24h, confere de novo sem precisar reabrir.
-    // Se a checagem falhar (sem internet), tenta de novo em 30 minutos.
     private int _checkRunning;
     private DateTime _nextPeriodicCheckUtc = DateTime.MaxValue;
 
-    // Tela preta de abertura: enquanto o app confere a versão e baixa o changelog logo após
-    // instalar/atualizar (ou quando ainda não há changelog salvo). Tem um tempo máximo pra
-    // não deixar o jogo preso se estiver sem internet; passado isso o jogo abre e a checagem
-    // continua em segundo plano.
     private const long StartupLoadingMaxMs = 8000;
     private volatile bool _startupLoading;
     private long _startupLoadingDeadlineMs;
@@ -243,8 +230,6 @@ public class Info
         }
     }
 
-    // Lê do save a atualização que já se sabe que está disponível (se ainda for mais nova
-    // que a versão instalada). Assim o aviso aparece sem precisar de internet.
     private void LoadSavedAvailableUpdate()
     {
         try
@@ -261,10 +246,6 @@ public class Info
         }
     }
 
-    // Procura atualização no servidor (PC: "version", Android: "versionAndroid") no máximo
-    // 1 vez a cada 24h, ou logo que o app é instalado/atualizado. O changelog só é baixado quando a versão do servidor é diferente
-    // da versão pra qual ele já foi baixado (ou se não tem changelog salvo).
-    // Chamar todo quadro (é barato): quando passam 24h desde a última checagem, confere de novo.
     public void UpdatePeriodicCheck()
     {
         if (_checkRunning == 0 && DateTime.UtcNow >= _nextPeriodicCheckUtc)
@@ -286,20 +267,18 @@ public class Info
         {
             bool cacheIsEmpty = _changelog.Length == 0;
 
-            // App recém-instalado ou atualizado (a versão do app mudou desde a última checagem):
-            // confere a versão e baixa o changelog na hora, sem esperar as 24h.
             bool appVersionChanged = Save.LoadSection(CheckedAppVersionSaveSection) != CurrentGameVersion;
 
             if (!cacheIsEmpty && !appVersionChanged && !ignoreInterval && !IsCheckPending() && !ShouldCheckChangelogNow())
             {
+                Log.Note("Changelog", "Não foi baixado agora: o jogo já verificou nas últimas 24 horas e está usando o changelog salvo.");
                 success = true;
                 return;
             }
 
-            // "Usar dados móveis" desativado e a conexão atual é de dados móveis: não fala com o servidor.
-            // Fica como pendente e tenta de novo logo que mudar de rede ou a opção for ligada.
             if (!NetworkPolicy.CanUseNetwork())
             {
+                Log.Note("Changelog", "Não foi baixado agora: a rede não está liberada para o jogo no momento.");
                 blockedByNetworkPolicy = true;
                 return;
             }
@@ -308,10 +287,15 @@ public class Info
 
             string serverVersionText = await DownloadTextAsync(versionUrls).ConfigureAwait(false);
 
-            // Sem resposta válida: não grava o horário da checagem, então tenta de novo na próxima abertura.
             if (!TryParseVersion(serverVersionText, out var serverVersion) ||
                 !TryParseVersion(CurrentGameVersion, out var currentVersion))
+            {
+                if (serverVersionText != null)
+                    Log.DownloadFailed("Versão", ServerVersionUrl, "a versão do servidor veio num formato inválido");
+
+                Log.Note("Changelog", "Não foi baixado: sem a versão do servidor, o changelog não é verificado.");
                 return;
+            }
 
             string serverVersionName = serverVersion.ToString();
             bool updateAvailable = serverVersion > currentVersion;
@@ -326,9 +310,27 @@ public class Info
             if (cacheIsEmpty || appVersionChanged || changelogIsForOlderVersion)
             {
                 string json = await DownloadTextAsync(new[] { ChangelogUrl }).ConfigureAwait(false);
-                var entries = json == null ? null : JsonSerializer.Deserialize<ChangelogEntry[]>(json);
-                if (entries == null)
+
+                if (json == null)
                     return;
+
+                ChangelogEntry[] entries;
+
+                try
+                {
+                    entries = JsonSerializer.Deserialize<ChangelogEntry[]>(json);
+                }
+                catch (Exception ex)
+                {
+                    Log.DownloadFailed("Changelog", ChangelogUrl, $"o changelog chegou, mas não pôde ser lido ({ex.GetType().Name}: {ex.Message})");
+                    return;
+                }
+
+                if (entries == null)
+                {
+                    Log.DownloadFailed("Changelog", ChangelogUrl, "o changelog chegou vazio ou inválido");
+                    return;
+                }
 
                 _changelog = entries;
                 Save.SaveSection(ChangelogSaveSection, JsonSerializer.Serialize(entries));
@@ -339,8 +341,9 @@ public class Info
             Save.SaveSection(CheckedAppVersionSaveSection, CurrentGameVersion);
             success = true;
         }
-        catch
+        catch (Exception ex)
         {
+            Log.DownloadFailed("Changelog", ChangelogUrl, ex);
         }
         finally
         {
@@ -354,8 +357,6 @@ public class Info
         }
     }
 
-    // Baixa um texto tentando as URLs em ordem. No Android tenta algumas vezes na mesma
-    // abertura (a rede pode demorar pra voltar). Retorna null se nada funcionou.
     private static async Task<string> DownloadTextAsync(string[] urls)
     {
         int[] delaysMs = OperatingSystem.IsAndroid() ? new[] { 0, 3000, 8000 } : new[] { 0 };
@@ -380,9 +381,12 @@ public class Info
                     string text = (await response.Content.ReadAsStringAsync().ConfigureAwait(false)).Trim();
                     if (!string.IsNullOrWhiteSpace(text))
                         return text;
+
+                    Log.DownloadFailed(DescribeDownload(url), url, "o servidor respondeu vazio");
                 }
-                catch
+                catch (Exception ex)
                 {
+                    Log.DownloadFailed(DescribeDownload(url), url, ex);
                 }
             }
         }
@@ -390,7 +394,17 @@ public class Info
         return null;
     }
 
-    // Android: sem changelog (nem baixado, nem em cache) o botao de versao nao responde ao toque.
+    private static string DescribeDownload(string url)
+    {
+        if (url.Contains("changelog", StringComparison.OrdinalIgnoreCase))
+            return "Changelog";
+
+        if (url.Contains("version", StringComparison.OrdinalIgnoreCase))
+            return "Versão";
+
+        return "Informações";
+    }
+
     private bool CanOpenChangelog() => !OperatingSystem.IsAndroid() || _changelog.Length > 0;
 
     private static bool IsCheckPending()
@@ -630,7 +644,6 @@ public class Info
             if (!_expandedChangelogEntries.Add(item.Index))
                 _expandedChangelogEntries.Remove(item.Index);
 
-            // Nao zera _changelogMaxScroll: o Draw recalcula, e zerar aqui jogava o scroll pro topo.
             return true;
         }
 
@@ -678,8 +691,6 @@ public class Info
         }
     }
 
-    // Mede a altura total do changelog com a mesma conta do desenho. Só refaz quando muda algo
-    // que altera o tamanho (changelog novo, largura/escala, entradas abertas/fechadas).
     private float GetChangelogContentHeight(float maxWidth, float headerScale, float noteScale, float headerHeight, float noteHeight, float s)
     {
         int expandedKey = 17;
@@ -867,7 +878,6 @@ public class Info
             _changelogAnim = Math.Max(target, _changelogAnim - ChangelogSpeed);
         }
 
-        // Ao fechar o changelog, os itens que estavam abertos voltam a ficar recolhidos.
         if (!_changelogOpen && _changelogAnim <= 0f && _expandedChangelogEntries.Count > 0)
             _expandedChangelogEntries.Clear();
     }
@@ -941,10 +951,6 @@ public class Info
         float headerHeight = _font.LineSpacing * headerScale;
         float noteHeight = _font.LineSpacing * noteScale;
 
-        // O limite de rolagem é calculado ANTES de desenhar, a partir da altura medida do conteúdo
-        // (e não da posição de rolagem). Assim o quadro nunca é desenhado com um limite velho
-        // (que causava um "pulo" de 1 quadro) e o limite não oscila por arredondamento de float
-        // (que fazia o texto tremer 1px quando se chega no fim da lista).
         float contentHeight = GetChangelogContentHeight(maxWidth, headerScale, noteScale, headerHeight, noteHeight, s);
         _changelogMaxScroll = MathF.Ceiling(Math.Max(0f, contentHeight - (region.Height - 8f * s)));
         _changelogScroll = Math.Clamp(MathF.Round(_changelogScroll), 0f, _changelogMaxScroll);
@@ -1251,7 +1257,6 @@ public class Info
         _linkRects.Clear();
 
         int margin = Math.Max(C(60), Math.Max(SafeArea.Left, SafeArea.Right));
-        // Android: card centralizado na tela (mesma folga em cima e embaixo); PC mantem o calculo antigo
         float available = OperatingSystem.IsAndroid() ? _height - 2 * HeaderHeight : _height - HeaderHeight - C(20);
         float s = Math.Min(_c * Zoom, available / CardHeight);
         s = Math.Min(s, (_width - margin * 2) / CardWidth);

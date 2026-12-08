@@ -4,18 +4,10 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace GenericClickerGame.Menus;
 
-/// <summary>
-/// Blur "de verdade" (ao vivo), feito só com render targets + SpriteBatch (sem shader / sem Content Pipeline).
-/// Usa o método "dual filter": reduz a imagem em vários níveis com um filtro de 5 amostras e depois sobe de volta
-/// com outro filtro de 5 amostras. O resultado é um desfoque suave (parecido com gaussiano), sem blocos,
-/// e barato o bastante para rodar todo frame — então o fundo continua se mexendo por trás do blur.
-/// </summary>
 internal sealed class Blur : IDisposable
 {
-    // Quantos níveis de redução (1/2, 1/4, 1/8, 1/16). Mais níveis = blur mais forte.
     private const int Levels = 4;
 
-    // (deslocamento X, deslocamento Y em texels da origem, peso 0-255). Cada conjunto soma 255.
     private static readonly (int Dx, int Dy, int W)[] DownTaps =
     {
         (0, 0, 127),
@@ -40,7 +32,6 @@ internal sealed class Blur : IDisposable
     {
         _device = device;
 
-        // Soma simples (origem + destino) só nos canais RGB; o alpha do alvo fica sempre 1.
         _add = new BlendState
         {
             ColorSourceBlend = Blend.One,
@@ -51,7 +42,6 @@ internal sealed class Blur : IDisposable
         };
     }
 
-    /// <summary>Borra a cena e devolve a textura borrada (metade da resolução; é esticada com filtro linear ao desenhar).</summary>
     public Texture2D Render(SpriteBatch spriteBatch, Texture2D scene)
     {
         EnsureTargets(scene.Width, scene.Height);
@@ -93,7 +83,6 @@ internal sealed class Blur : IDisposable
 
         foreach (var (dx, dy, w) in taps)
         {
-            // O retângulo de origem pode sair da textura: o sampler LinearClamp repete a borda.
             spriteBatch.Draw(
                 source,
                 destination,
@@ -121,7 +110,6 @@ internal sealed class Blur : IDisposable
             _down[i] = new RenderTarget2D(_device, Math.Max(1, width >> (i + 1)), Math.Max(1, height >> (i + 1)));
         }
 
-        // Alvos da subida: mesmos tamanhos dos níveis de baixo, do menor para o maior (sem repetir o menor).
         for (int i = 0; i < Levels - 1; i++)
         {
             var size = _down[Levels - 2 - i];

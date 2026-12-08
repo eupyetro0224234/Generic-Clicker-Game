@@ -10,7 +10,8 @@ namespace GenericClickerGame.Data;
 public static class Save
 {
     private const string FileName = "data.gcg";
-    private const string ErrorFolderName = "error";
+    private const string LogFolderName = "log";
+    private const string OldErrorFolderName = "error";
 
     private const int LegacyMagicNumber = 0x474B4331;
     private const int MagicNumber = 0x474B4332;
@@ -81,9 +82,65 @@ public static class Save
         return Path.Combine(GetSaveDirectory(), FileName);
     }
 
+    private static bool _logFolderMigrated;
+
+    public static string LogDirectory
+    {
+        get
+        {
+            string logDir = Path.Combine(GetSaveDirectory(), LogFolderName);
+
+            if (!_logFolderMigrated)
+            {
+                _logFolderMigrated = true;
+                MigrateOldErrorFolder(logDir);
+            }
+
+            return logDir;
+        }
+    }
+
+    private static void MigrateOldErrorFolder(string logDir)
+    {
+        try
+        {
+            string oldDir = Path.Combine(GetSaveDirectory(), OldErrorFolderName);
+
+            if (!Directory.Exists(oldDir))
+            {
+                return;
+            }
+
+            Directory.CreateDirectory(logDir);
+
+            foreach (string file in Directory.GetFiles(oldDir))
+            {
+                string name = Path.GetFileName(file);
+                string target = Path.Combine(logDir, name);
+                int index = 1;
+
+                while (File.Exists(target))
+                {
+                    target = Path.Combine(logDir, $"{Path.GetFileNameWithoutExtension(name)}_{index}{Path.GetExtension(name)}");
+                    index++;
+                }
+
+                File.Move(file, target);
+            }
+
+            if (Directory.GetFileSystemEntries(oldDir).Length == 0)
+            {
+                Directory.Delete(oldDir);
+            }
+        }
+        catch
+        {
+        }
+    }
+
     private static string GetErrorDirectory()
     {
-        return Path.Combine(GetSaveDirectory(), ErrorFolderName);
+        return LogDirectory;
     }
 
     private static byte[] XorTransform(byte[] data)
@@ -148,8 +205,6 @@ public static class Save
             return score.Value;
         }
 
-        // Save inválido (chave/checksum não confere): guarda o antigo na pasta "error",
-        // começa um novo do zero e avisa o jogador.
         string errorPath = MoveInvalidSaveToErrorFolder(path);
 
         lock (WriteLock)
@@ -521,6 +576,169 @@ public static class Save
     }
 
     private const string GameVersionSection = "game_version";
+    private const string GameVersionHistorySection = "game_versions";
+
+    private sealed class VersionRecord
+    {
+        public string Version { get; set; }
+        public string FirstSeen { get; set; }
+    }
+
+    public static void WarmUpSerialization()
+    {
+        try
+        {
+            var list = new List<VersionRecord> { new() { Version = "0.0", FirstSeen = "2026-01-01 00:00:00 -03:00" } };
+            JsonSerializer.Deserialize<List<VersionRecord>>(JsonSerializer.Serialize(list));
+        }
+        catch
+        {
+        }
+    }
+
+    private static int _playedVersionsCount = -1;
+
+    private static List<VersionRecord> ReadVersionHistory(SaveCache cache)
+    {
+        try
+        {
+            if (cache.Meta.TryGetValue(GameVersionHistorySection, out var json) && !string.IsNullOrEmpty(json))
+            {
+                var list = JsonSerializer.Deserialize<List<VersionRecord>>(json) ?? new List<VersionRecord>();
+                list.RemoveAll(r => r == null || string.IsNullOrEmpty(r.Version));
+                return list;
+            }
+        }
+        catch
+        {
+        }
+
+        return new List<VersionRecord>();
+    }
+
+    private static int[] ParseVersion(string version)
+    {
+        if (string.IsNullOrWhiteSpace(version))
+        {
+            return null;
+        }
+
+        string[] parts = version.Trim().TrimStart('v', 'V').Split('.');
+        var numbers = new int[parts.Length];
+
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (!int.TryParse(parts[i], out numbers[i]) || numbers[i] < 0)
+            {
+                return null;
+            }
+        }
+
+        return numbers;
+    }
+
+    private static int CompareVersions(string a, string b)
+    {
+        var x = ParseVersion(a);
+        var y = ParseVersion(b);
+
+        if (x == null || y == null)
+        {
+            return string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
+        }
+
+        int length = Math.Max(x.Length, y.Length);
+
+        for (int i = 0; i < length; i++)
+        {
+            int left = i < x.Length ? x[i] : 0;
+            int right = i < y.Length ? y[i] : 0;
+
+            if (left != right)
+            {
+                return left.CompareTo(right);
+            }
+        }
+
+        return 0;
+    }
+
+    private static List<VersionRecord> BuildVersionHistory(SaveCache cache, string previousVersion)
+    {
+        var history = ReadVersionHistory(cache);
+
+        if (history.Count == 0 && !string.IsNullOrEmpty(previousVersion) &&
+            (string.IsNullOrEmpty(GameVersion) || CompareVersions(previousVersion, GameVersion) < 0))
+        {
+            history.Add(new VersionRecord { Version = previousVersion, FirstSeen = null });
+        }
+
+        if (string.IsNullOrEmpty(GameVersion))
+        {
+            return history;
+        }
+
+        bool isNewHighest = true;
+
+        foreach (var record in history)
+        {
+            if (CompareVersions(record.Version, GameVersion) >= 0)
+            {
+                isNewHighest = false;
+                break;
+            }
+        }
+
+        if (isNewHighest)
+        {
+            history.Add(new VersionRecord
+            {
+                Version = GameVersion,
+                FirstSeen = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz", System.Globalization.CultureInfo.InvariantCulture)
+            });
+        }
+
+        return history;
+    }
+
+    public static int PlayedVersionsCount()
+    {
+        if (_playedVersionsCount >= 0)
+        {
+            return _playedVersionsCount;
+        }
+
+        lock (WriteLock)
+        {
+            try
+            {
+                var cache = GetCache();
+                cache.Meta.TryGetValue(GameVersionSection, out var saved);
+                _playedVersionsCount = BuildVersionHistory(cache, saved).Count;
+            }
+            catch
+            {
+                _playedVersionsCount = string.IsNullOrEmpty(GameVersion) ? 0 : 1;
+            }
+
+            return _playedVersionsCount;
+        }
+    }
+
+    private static void RecordGameVersion(SaveCache cache)
+    {
+        if (string.IsNullOrEmpty(GameVersion))
+        {
+            return;
+        }
+
+        cache.Meta.TryGetValue(GameVersionSection, out var previousVersion);
+        cache.Meta[GameVersionSection] = GameVersion;
+
+        var history = BuildVersionHistory(cache, previousVersion);
+        cache.Meta[GameVersionHistorySection] = JsonSerializer.Serialize(history);
+        _playedVersionsCount = history.Count;
+    }
 
     public static void SaveScoreAndUpgrades(long score, string upgradesBlob)
     {
@@ -530,10 +748,7 @@ public static class Save
             cache.Score = score;
             cache.Upgrades = EncryptBlob(upgradesBlob);
 
-            if (!string.IsNullOrEmpty(GameVersion))
-            {
-                cache.Meta[GameVersionSection] = GameVersion;
-            }
+            RecordGameVersion(cache);
 
             WriteCache(cache);
         }

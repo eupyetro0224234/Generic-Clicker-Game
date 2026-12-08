@@ -16,7 +16,6 @@ public class Home
     private static readonly float TouchBoost = OperatingSystem.IsAndroid() ? 1.5f : 1f;
 
     private const float TitleBaseScale = 1.7f;
-    private const float VersionBaseScale = 0.28f;
     private const float ButtonBaseScale = 0.40f;
     private const float MaxShadowAlpha = 40f;
 
@@ -313,7 +312,6 @@ public class Home
         if (_introTime >= IntroTotalSeconds)
         {
             IntroActive = false;
-            _time = 0f;
             _tap.Reset();
             Layout();
         }
@@ -589,7 +587,6 @@ public class Home
         else if (skip || _introTime >= IntroTotalSeconds)
         {
             IntroActive = false;
-            _time = 0f;
             _tap.Reset();
             Layout();
         }

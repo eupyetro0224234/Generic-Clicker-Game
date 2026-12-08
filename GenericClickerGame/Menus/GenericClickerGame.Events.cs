@@ -404,6 +404,7 @@ public class Events
 
             if (parsed == null)
             {
+                Log.DownloadFailed("Eventos", EventsUrl, "o arquivo de eventos veio inválido");
                 return;
             }
 
@@ -421,8 +422,9 @@ public class Events
             _nextRefreshUtc = DateTime.UtcNow + RefreshInterval;
             success = true;
         }
-        catch
+        catch (Exception ex)
         {
+            Log.DownloadFailed("Eventos", EventsUrl, ex);
         }
         finally
         {

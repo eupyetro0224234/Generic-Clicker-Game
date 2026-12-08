@@ -52,8 +52,6 @@ public class Shortcuts
         RegisterGameActions();
     }
 
-    // Diz pro IShortcuts como executar cada acao do jogo, para que mods possam
-    // ligar teclas extras a elas (IShortcuts.AddGameAction).
     private void RegisterGameActions()
     {
         IShortcuts.SetGameActionHandler(GameAction.OpenUpgrades, () => _upgrades.HandleUKeyPress(false));
@@ -81,7 +79,6 @@ public class Shortcuts
 
     public void Update(KeyboardState keyboardState, KeyboardState previousKeyboardState)
     {
-        // Atalhos registrados por mods (combinacoes que o jogo nao usa, entao nao ha dupla execucao).
         IShortcuts.Dispatch(keyboardState, previousKeyboardState);
 
         bool Pressed(Keys key) => keyboardState.IsKeyDown(key) && !previousKeyboardState.IsKeyDown(key);

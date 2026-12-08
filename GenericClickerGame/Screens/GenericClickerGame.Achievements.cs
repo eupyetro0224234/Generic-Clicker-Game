@@ -41,6 +41,7 @@ public class Achievement
     public bool Unlocked { get; set; }
     public string UnlockDate { get; set; }
     public bool ViaConsole { get; set; }
+    public bool Redeemed { get; set; }
     public long UnlockOrder { get; set; }
 
     public bool HasProgress => ProgressProvider != null && Threshold > 0;
@@ -52,6 +53,12 @@ public class Achievement
     public PopupStyle Style { get; set; } = PopupStyle.Achievement;
 
     public bool PopupSound { get; set; }
+
+    public bool PopupGlow { get; set; }
+
+    public bool GlowPending { get; set; }
+
+    public long GlowStartMs { get; set; }
 
     public static string UselessDeterminationText()
     {
@@ -77,7 +84,6 @@ public class Achievements
     private const int BaseCardSpacingX = 20;
     private const int BaseCardSpacingY = 30;
     private const int BaseCardRadius = 20;
-    private const float ChromeBaseWidth = 1280f;
     private const float ChromeBaseHeight = 866f;
     private const float ChromeMin = 0.35f;
     private const float ChromeMax = 3f;
@@ -128,6 +134,7 @@ public class Achievements
     private readonly Func<bool> _showLockedDescriptions;
 
     public SoundEffect UnlockSound { get; set; }
+    public SoundEffect ItemSound { get; set; }
     public Func<float> VolumeProvider { get; set; }
 
     public Func<long> StreakProvider { get; set; }
@@ -164,6 +171,12 @@ public class Achievements
     private Point _swipeStart;
     private Point _swipeLast;
     private long _unlockCounter;
+    private long _consoleBonus;
+
+    private const string VerifiedHeaderText = "Conquista Concluída";
+    private const string RedemptionId = "redencao";
+    private static readonly Color GlowColor = new(255, 196, 40);
+    private const float CardGlowSeconds = 3f;
     private const int SwipeThreshold = 55;
 
     private readonly Queue<Achievement> _popupQueue = new();
@@ -182,9 +195,54 @@ public class Achievements
         public Dictionary<string, long> BaseScores { get; set; } = new();
         public List<string> ConsoleUnlocked { get; set; } = new();
         public Dictionary<string, long> UnlockOrders { get; set; } = new();
+        public List<string> Redeemed { get; set; } = new();
+        public long ConsoleBonus { get; set; }
     }
 
     public IReadOnlyList<Achievement> All => _achievements;
+
+    public static void WarmUpSerialization()
+    {
+        try
+        {
+            var data = new SaveFile();
+            data.Unlocked["warmup"] = "2026-01-01 00:00:00";
+            data.UnlockOrders["warmup"] = 1;
+            data.BaseScores["warmup"] = 1;
+            data.ConsoleUnlocked.Add("warmup");
+            string json = JsonSerializer.Serialize(data);
+            JsonSerializer.Deserialize<SaveFile>(json);
+            JsonSerializer.Serialize(new Dictionary<string, string> { ["warmup"] = json });
+        }
+        catch
+        {
+        }
+    }
+
+    public void WarmUpSound()
+    {
+        WarmUp(UnlockSound);
+        WarmUp(ItemSound);
+    }
+
+    private static void WarmUp(SoundEffect sound)
+    {
+        if (sound == null)
+        {
+            return;
+        }
+
+        try
+        {
+            using var instance = sound.CreateInstance();
+            instance.Volume = 0f;
+            instance.Play();
+            instance.Stop();
+        }
+        catch
+        {
+        }
+    }
 
     public Achievements(SpriteFont font, int width, int height, Func<bool> showLockedDescriptions = null, Texture2D closeIconTexture = null)
     {
@@ -243,6 +301,7 @@ public class Achievements
             new Achievement(UpgradeCatalog.WorkerHighLuckAchievement, "Sorte", $"Sorteie uma recompensa de {UpgradeCatalog.WorkerHighRewardThreshold:N0} pontos ou mais em um trabalhador"),
             new Achievement(UpgradeCatalog.WorkerLowLuckAchievement, "Sorte", $"Sorteie uma recompensa abaixo de {UpgradeCatalog.WorkerLowRewardExclusive:N0} pontos em um trabalhador"),
             new Achievement("primeiros_de_muitos", "Primeiros de muitos", "Compre seu primeiro upgrade"),
+            new Achievement(RedemptionId, "Redenção", "Conclua de verdade uma conquista que você ganhou pelo console"),
         });
 
         for (int i = 0; i < _achievements.Count; i++)
@@ -336,6 +395,8 @@ public class Achievements
                 return;
             }
 
+            _consoleBonus = Math.Max(0, loaded.ConsoleBonus);
+
             foreach (var ach in _achievements)
             {
                 if (loaded.Unlocked.TryGetValue(ach.Id, out var date))
@@ -343,6 +404,7 @@ public class Achievements
                     ach.Unlocked = true;
                     ach.UnlockDate = date;
                     ach.ViaConsole = loaded.ConsoleUnlocked != null && loaded.ConsoleUnlocked.Contains(ach.Id);
+                    ach.Redeemed = !ach.ViaConsole && loaded.Redeemed != null && loaded.Redeemed.Contains(ach.Id);
 
                     if (loaded.UnlockOrders != null && loaded.UnlockOrders.TryGetValue(ach.Id, out var order))
                     {
@@ -366,7 +428,7 @@ public class Achievements
     {
         try
         {
-            var data = new SaveFile();
+            var data = new SaveFile { ConsoleBonus = _consoleBonus };
             foreach (var ach in _achievements)
             {
                 if (ach.Unlocked)
@@ -377,6 +439,10 @@ public class Achievements
                     if (ach.ViaConsole)
                     {
                         data.ConsoleUnlocked.Add(ach.Id);
+                    }
+                    else if (ach.Redeemed)
+                    {
+                        data.Redeemed.Add(ach.Id);
                     }
                 }
 
@@ -413,39 +479,156 @@ public class Achievements
     public void UpdateScore(long score)
     {
         _score = score;
+        ClampConsoleBonus();
+    }
+
+    private void ClampConsoleBonus()
+    {
+        _consoleBonus = Math.Clamp(_consoleBonus, 0, Math.Max(0, _score));
+    }
+
+    private long LegitScore => Math.Max(0, _score - _consoleBonus);
+
+    public void NoteConsoleScore(long previousScore, long newScore)
+    {
+        _score = Math.Max(0, newScore);
+        _consoleBonus = Math.Max(0, _consoleBonus + (newScore - previousScore));
+        ClampConsoleBonus();
+
+        if (!EvaluateScore(_score))
+        {
+            SaveToDisk();
+        }
     }
 
     public void CheckClick(long scoreBefore, long scoreAfter)
     {
+        EvaluateScore(scoreAfter);
+    }
+
+    private bool EvaluateScore(long scoreAfter)
+    {
         _score = scoreAfter;
-        bool anyUnlocked = false;
+        ClampConsoleBonus();
+        long legit = LegitScore;
+        bool changed = false;
 
         foreach (var ach in _achievements)
         {
-            if (ach.Unlocked || !ach.HasProgress || ach.Id.StartsWith("mini_event_") || ach.Id.StartsWith("streak_"))
+            if (!ach.HasProgress || ach.Id.StartsWith("mini_event_") || ach.Id.StartsWith("streak_"))
             {
                 continue;
             }
 
-            if (scoreAfter >= ach.Threshold + ach.BaseScore)
+            long target = ach.Threshold + ach.BaseScore;
+
+            if (!ach.Unlocked && scoreAfter >= target)
             {
-                Unlock(ach, save: false);
-                anyUnlocked = true;
+                if (legit >= target)
+                {
+                    Unlock(ach, save: false);
+                }
+                else
+                {
+                    UnlockUnverified(ach);
+                }
+
+                changed = true;
+            }
+            else if (ach.Unlocked && ach.ViaConsole && legit >= target)
+            {
+                Verify(ach);
+                changed = true;
             }
         }
 
-        if (anyUnlocked)
+        if (changed)
         {
             SaveToDisk();
+        }
+
+        return changed;
+    }
+
+    private void UnlockUnverified(Achievement ach)
+    {
+        ach.Unlocked = true;
+        ach.UnlockDate = NowBrasilia();
+        ach.ViaConsole = true;
+        ach.UnlockOrder = ++_unlockCounter;
+
+        _popupQueue.Enqueue(new Achievement("__unverified__", "*" + ach.Name + "*", string.Empty)
+        {
+            PopupHeader = PopupHeaderText,
+            Style = PopupStyle.Achievement,
+            PopupSound = false,
+        });
+    }
+
+    private void Verify(Achievement ach)
+    {
+        ach.ViaConsole = false;
+        ach.Redeemed = true;
+        ach.UnlockDate = NowBrasilia();
+        ach.UnlockOrder = ++_unlockCounter;
+        ach.GlowPending = true;
+        ach.GlowStartMs = 0;
+
+        _popupQueue.Enqueue(new Achievement("__verified__", ach.Name, string.Empty)
+        {
+            PopupHeader = VerifiedHeaderText,
+            Style = PopupStyle.Achievement,
+            PopupSound = true,
+            PopupGlow = true,
+        });
+
+        if (ach.Id != RedemptionId)
+        {
+            UnlockRedemption();
+        }
+
+        if (ach.Id != PerfectionId)
+        {
+            CheckPerfection();
+        }
+    }
+
+    private void UnlockRedemption()
+    {
+        var redemption = _achievements.Find(a => a.Id == RedemptionId);
+
+        if (redemption == null)
+        {
+            return;
+        }
+
+        if (!redemption.Unlocked)
+        {
+            Unlock(redemption, save: false);
+        }
+        else if (redemption.ViaConsole)
+        {
+            Verify(redemption);
         }
     }
 
     public void UnlockById(string id)
     {
         var ach = _achievements.Find(a => a.Id == id);
-        if (ach != null && !ach.Unlocked)
+
+        if (ach == null)
+        {
+            return;
+        }
+
+        if (!ach.Unlocked)
         {
             Unlock(ach, save: true);
+        }
+        else if (ach.ViaConsole)
+        {
+            Verify(ach);
+            SaveToDisk();
         }
     }
 
@@ -529,7 +712,7 @@ public class Achievements
 
         foreach (var other in _achievements)
         {
-            if (other.Id == "console" || other.Id == PerfectionId)
+            if (other.Id == "console" || other.Id == PerfectionId || other.Id == RedemptionId)
             {
                 continue;
             }
@@ -550,9 +733,14 @@ public class Achievements
             ach.Unlocked = false;
             ach.UnlockDate = null;
             ach.ViaConsole = false;
+            ach.Redeemed = false;
             ach.UnlockOrder = 0;
             ach.BaseScore = 0;
+            ach.GlowPending = false;
+            ach.GlowStartMs = 0;
         }
+
+        _consoleBonus = 0;
 
         _popupQueue.Clear();
         _popupCurrent = null;
@@ -574,6 +762,7 @@ public class Achievements
         ach.Unlocked = false;
         ach.UnlockDate = null;
         ach.ViaConsole = false;
+        ach.Redeemed = false;
         ach.UnlockOrder = 0;
         ach.BaseScore = ach.Id.StartsWith("mini_event_") || ach.Id.StartsWith("streak_") ? 0 : _score;
 
@@ -629,14 +818,24 @@ public class Achievements
 
     private void PlayUnlockSound()
     {
-        if (UnlockSound == null)
+        PlaySound(UnlockSound);
+    }
+
+    private void PlayItemSound()
+    {
+        PlaySound(ItemSound);
+    }
+
+    private void PlaySound(SoundEffect sound)
+    {
+        if (sound == null)
         {
             return;
         }
 
         try
         {
-            var instance = UnlockSound.CreateInstance();
+            var instance = sound.CreateInstance();
             instance.Volume = CurrentVolume();
             instance.Play();
             _activeSounds.Add(instance);
@@ -742,6 +941,11 @@ public class Achievements
 
     public Rectangle PopupBounds => CanDismissPopup ? _popupBounds : Rectangle.Empty;
 
+    public void FadeOutSoundsNow()
+    {
+        FadeOutSounds();
+    }
+
     public void DismissPopup()
     {
         if (!CanDismissPopup)
@@ -778,7 +982,11 @@ public class Achievements
                 _popupCurrent = _noticeQueue.Count > 0 ? _noticeQueue.Dequeue() : _popupQueue.Dequeue();
                 _popupState = 1;
 
-                if (_popupCurrent.PopupHeader == null || _popupCurrent.PopupSound)
+                if (_popupCurrent.Style == PopupStyle.Item)
+                {
+                    PlayItemSound();
+                }
+                else if (_popupCurrent.PopupHeader == null || _popupCurrent.PopupSound)
                 {
                     PlayUnlockSound();
                 }
@@ -1151,7 +1359,28 @@ public class Achievements
         ShapeRenderer.DrawRoundedRectangle(sb, inner, fill, Math.Max(0, radius - thickness));
     }
 
+    private readonly Dictionary<(string Text, float Scale, float Width), List<string>> _wrapCache = new();
+
     private List<string> WrapText(string text, float scale, float maxWidth)
+    {
+        var key = (text ?? string.Empty, scale, maxWidth);
+
+        if (_wrapCache.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        if (_wrapCache.Count > 512)
+        {
+            _wrapCache.Clear();
+        }
+
+        var lines = WrapTextUncached(text ?? string.Empty, scale, maxWidth);
+        _wrapCache[key] = lines;
+        return lines;
+    }
+
+    private List<string> WrapTextUncached(string text, float scale, float maxWidth)
     {
         var lines = new List<string>();
         string current = string.Empty;
@@ -1312,6 +1541,67 @@ public class Achievements
         }
     }
 
+    private static void DrawGlow(SpriteBatch sb, Rectangle rect, int radius, float strength, float scale)
+    {
+        if (strength <= 0f)
+        {
+            return;
+        }
+
+        const int Layers = 6;
+        int step = Math.Max(2, (int)MathF.Round(3f * scale));
+
+        for (int i = Layers; i >= 1; i--)
+        {
+            int grow = i * step;
+            var r = new Rectangle(rect.X - grow, rect.Y - grow, rect.Width + grow * 2, rect.Height + grow * 2);
+            float a = strength * 0.22f * (1f - (i - 1) / (float)Layers);
+            ShapeRenderer.DrawRoundedRectangle(sb, r, GlowColor.WithAlpha(a), radius + grow);
+        }
+    }
+
+    private void DrawCardGlow(SpriteBatch sb, Achievement ach, Rectangle cardRect)
+    {
+        bool permanent = ach.Redeemed && ach.Unlocked && !ach.ViaConsole;
+
+        if (!ach.GlowPending)
+        {
+            if (permanent)
+            {
+                float idle = 0.55f + 0.2f * MathF.Sin(Environment.TickCount64 / 1000f * MathF.PI * 0.8f);
+                DrawGlow(sb, cardRect, _cardRadius, idle, _s);
+            }
+
+            return;
+        }
+
+        long now = Environment.TickCount64;
+
+        if (ach.GlowStartMs == 0)
+        {
+            ach.GlowStartMs = now;
+        }
+
+        float t = (now - ach.GlowStartMs) / (CardGlowSeconds * 1000f);
+
+        if (t >= 1f)
+        {
+            ach.GlowPending = false;
+            ach.GlowStartMs = 0;
+            return;
+        }
+
+        float pulse = 0.65f + 0.35f * MathF.Sin(t * MathF.PI * 6f);
+        float fade = t < 0.75f ? 1f : 1f - (t - 0.75f) / 0.25f;
+
+        if (permanent)
+        {
+            fade = t < 0.75f ? 1f : 1f - (t - 0.75f) / 0.25f * 0.45f;
+        }
+
+        DrawGlow(sb, cardRect, _cardRadius, pulse * fade, _s);
+    }
+
     private void DrawCard(SpriteBatch sb, Achievement ach, int x, int y, bool showHidden)
     {
         Color border = ach.Unlocked ? UnlockedBorder : LockedBorder;
@@ -1321,6 +1611,8 @@ public class Achievements
         Color dateColor = ach.Unlocked ? new Color(100, 100, 100) : new Color(153, 153, 153);
 
         var cardRect = new Rectangle(x, y, _cardWidth, _cardHeight);
+
+        DrawCardGlow(sb, ach, cardRect);
 
         int shadow = Math.Max(3, (int)(4 * _s));
         ShapeRenderer.DrawRoundedRectangle(sb, new Rectangle(x + shadow, y + shadow, _cardWidth, _cardHeight), new Color(0, 0, 0, 35), _cardRadius);
@@ -1652,6 +1944,12 @@ public class Achievements
 
         int radius = Math.Max(6, (int)(20f * p));
         int border = Math.Max(2, (int)MathF.Round(2.5f * p));
+
+        if (_popupCurrent.PopupGlow)
+        {
+            float pulse = 0.7f + 0.3f * MathF.Sin(_popupTimer * MathF.PI * 2.5f);
+            DrawGlow(sb, new Rectangle(x, y, w, h), radius, alpha * pulse, p);
+        }
 
         int shadow = Math.Max(3, (int)(6f * p));
         ShapeRenderer.DrawRoundedRectangle(sb, new Rectangle(x + shadow, y + shadow, w, h), shadowColor.WithAlpha(alpha * 0.45f), radius);

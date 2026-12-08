@@ -62,8 +62,6 @@ public class Upgrades : IUpgrades
     private readonly Queue<(long Time, long Points)> _manualClicks = new();
     private const long ManualClickWindowMs = 1000;
 
-    // Vira true no primeiro clique: a partir daí os indicadores /c e /s aparecem,
-    // mesmo sem nenhum upgrade comprado.
     private bool _hasClicked;
 
     public void RecordManualClick(long points)
@@ -194,7 +192,7 @@ public class Upgrades : IUpgrades
     }
 
     private float _animation;
-    // 0..1: o indicador /s só aparece enquanto os pontos por segundo estão acima de zero.
+
     private float _incomeVisibility;
     private const float AnimationSpeed = 0.06f;
 
@@ -299,7 +297,6 @@ public class Upgrades : IUpgrades
 
     public Texture2D WorkerTexture { get; set; }
 
-    /// <summary>Diz se o jogador tem o gorro de Natal 0..2 (trabalhadores podem vir usando os que ele tem).</summary>
     public Func<int, bool> WorkerHatOwned { get; set; }
 
     public void DrawWorkers(SpriteBatch spriteBatch)
@@ -348,7 +345,6 @@ public class Upgrades : IUpgrades
     public bool MiniEventWorkerPurchased => GetLevel(UpgradeCatalog.MiniEvent) > 0;
     public bool OfflineEarningsPurchased => GetLevel(UpgradeCatalog.OfflineEarnings) > 0;
 
-    /// <summary>Pontos por segundo que o jogo rende com ele fechado (passivo + auto clicks, sem trabalhadores).</summary>
     public double GetOfflinePointsPerSecond()
     {
         double total = 0;
@@ -367,7 +363,6 @@ public class Upgrades : IUpgrades
         return double.IsFinite(total) ? Math.Max(0, total) : 0;
     }
 
-    /// <summary>True se algum trabalhador ativo esta passando por cima da area informada.</summary>
     public bool AnyWorkerOver(Rectangle area)
     {
         foreach (var worker in _workers)
@@ -403,7 +398,6 @@ public class Upgrades : IUpgrades
 
     public Action<long, Func<Vector2>> WorkerPointsPopup { get; set; }
 
-    /// <summary>Chamado cada vez que um trabalhador "clica" e dá pontos (com Tempo Aprimorado comprado).</summary>
     public Action WorkerPaid { get; set; }
 
     public bool ImprovedTimePurchased => GetLevel(UpgradeCatalog.ImprovedTime) > 0;
@@ -465,10 +459,6 @@ public class Upgrades : IUpgrades
         return true;
     }
 
-    /// <summary>
-    /// Bonus do mini evento: sorteia um upgrade que o jogador JA possui (e ainda nao esta no maximo)
-    /// e sobe 1 nivel dele de graca. Retorna false se nenhum upgrade serve.
-    /// </summary>
     public bool GrantRandomFreeLevel(out string name, out int newLevel)
     {
         name = null;
@@ -603,7 +593,6 @@ public class Upgrades : IUpgrades
         }
     }
 
-    // Multiplicador de renda (eventos). 1 = normal.
     public double IncomeMultiplier { get; set; } = 1.0;
 
     public void ApplyPassiveIncome(float deltaSeconds, ref long score)
@@ -689,8 +678,6 @@ public class Upgrades : IUpgrades
             _workerAccumulator = remainder;
         }
 
-        // O recorde de trabalhadores ativos é registrado sempre (mesmo com a auto compra pausada),
-        // assim ela sabe quantos precisa manter quando o limite está desligado.
         _workerPeak = Math.Max(_workerPeak, GetIncomeWorkerCount());
 
         if (_workerIndex < 0 || GetLevel(UpgradeCatalog.AutoBuyWorker) <= 0)
@@ -717,8 +704,6 @@ public class Upgrades : IUpgrades
             ? UpgradeCatalog.AutoBuyIntervalSeconds
             : Math.Min(UpgradeCatalog.AutoBuyIntervalSeconds, UpgradeCatalog.WorkerLifetimeSeconds / target);
 
-        // Sem limite e com vida ativa: os trabalhadores expiram, então a auto compra repõe na hora
-        // todos os que faltam para manter a quantidade (ex.: 100). Só para se acabarem os pontos.
         if (!WorkerLimitEnabled && Worker.LifeEnabled)
         {
             if (activeCount >= target)
@@ -1682,8 +1667,6 @@ public class Upgrades : IUpgrades
         BuildTextures();
     }
 
-    // Chaves de cache: comprar um upgrade novo muda a lista (e a altura do painel), mas nao o tamanho das
-    // opcoes. Recriar todas as texturas (pixel a pixel na CPU) a cada compra causava a travadinha.
     private string _staticTexturesKey;
     private string _panelTexturesKey;
 
@@ -1767,47 +1750,6 @@ public class Upgrades : IUpgrades
         _iconCircleTexture = null;
     }
 
-    private Texture2D ApplyCircularMask(Texture2D source, int size)
-    {
-        size = Math.Max(size, 1);
-
-        var sourceData = new Color[source.Width * source.Height];
-        source.GetData(sourceData);
-
-        var outData = new Color[size * size];
-        float halfSize = size / 2f;
-        float radius = halfSize - 1f;
-
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float px = x + 0.5f - halfSize;
-                float py = y + 0.5f - halfSize;
-                float dist = MathF.Sqrt(px * px + py * py);
-                float coverage = MathHelper.Clamp(radius - dist + 1f, 0f, 1f);
-
-                if (coverage <= 0f)
-                {
-                    outData[y * size + x] = Color.Transparent;
-                    continue;
-                }
-
-                int srcX = (int)((x / (float)size) * source.Width);
-                int srcY = (int)((y / (float)size) * source.Height);
-                srcX = Math.Clamp(srcX, 0, source.Width - 1);
-                srcY = Math.Clamp(srcY, 0, source.Height - 1);
-
-                var srcColor = sourceData[srcY * source.Width + srcX];
-                outData[y * size + x] = srcColor * coverage;
-            }
-        }
-
-        var masked = new Texture2D(_device, size, size);
-        masked.SetData(outData);
-        return masked;
-    }
-
     public void ToggleVisibility() => Visible = !Visible;
 
     public int? GetOptionIndexAt(Point position)
@@ -1872,7 +1814,7 @@ public class Upgrades : IUpgrades
                 IconRect.Y + IconRect.Height / 2f);
 
             float rotation = MathF.Sin(_iconWobbleTime) * IconWobbleMaxAngle * _animation;
-            // A textura tem 2 frames lado a lado: [0] normal, [1] cadeado.
+
             int frameWidth = _iconTexture.Width / 2;
             var frameRect = new Rectangle(_locked ? frameWidth : 0, 0, frameWidth, _iconTexture.Height);
             var origin = new Vector2(frameWidth / 2f, _iconTexture.Height / 2f);
@@ -2534,7 +2476,6 @@ public class Upgrades : IUpgrades
         DrawHitboxDebug(spriteBatch);
     }
 
-    /// <summary>Quanto o cursor customizado se estende abaixo da ponta (px); os avisos desviam dele. 0 = cursor normal.</summary>
     public int CursorClearance { get; set; }
 
     public void DrawTooltips(SpriteBatch spriteBatch, MouseState mouseState)
@@ -2560,7 +2501,6 @@ public class Upgrades : IUpgrades
         {
             y = pointerY + 20 + CursorClearance;
 
-            // Sem espaco embaixo do foguete: poe o aviso acima da ponta (o foguete so se estende pra baixo).
             if (CursorClearance > 0 && y + tooltipHeight > _device.Viewport.Height - 4)
             {
                 y = pointerY - tooltipHeight - 8;
@@ -2680,18 +2620,6 @@ public class Upgrades : IUpgrades
         }
 
         return definition.ClickBonusPerLevel > 0 ? definition.ClickBonusPerLevel * level : 0;
-    }
-
-    private double GetTotalClickBonus()
-    {
-        double total = 0;
-
-        foreach (var pair in _upgradeStates)
-        {
-            total += GetClickBonusTotal(pair.Key, pair.Value.Level);
-        }
-
-        return total;
     }
 
     private static string FormatDecimal(double value)
@@ -2916,8 +2844,6 @@ public class Upgrades : IUpgrades
 
             for (int x = 0; x < width; x++)
             {
-                // Caminho rapido: o miolo (longe da borda e dos cantos) tem a mesma cor em toda a linha,
-                // entao nao precisa calcular a distancia pixel a pixel.
                 bool cornerX = x < cornerSize || x >= width - cornerSize;
 
                 if (!(cornerX && cornerY))

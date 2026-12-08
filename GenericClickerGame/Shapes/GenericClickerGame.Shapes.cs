@@ -5,10 +5,8 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace GenericClickerGame.Shapes;
 
-/// <summary>Atalhos pra mexer em Color sem precisar recriar tudo na mão.</summary>
 public static class ColorExtensions
 {
-    /// <summary>Retorna a mesma cor com outro alpha (0f = invisível, 1f = opaco). Não mexe em R/G/B.</summary>
     public static Color WithAlpha(this Color color, float alpha)
     {
         alpha = MathHelper.Clamp(alpha, 0f, 1f);
@@ -16,20 +14,10 @@ public static class ColorExtensions
     }
 }
 
-
-/// <summary>
-/// Sistema centralizado de desenho de formas geométricas. Usado pelo jogo
-/// (upgrades, botões, UI) e pelos mods (debug, editores) para manter
-/// consistência visual e reutilizar código de rendering.
-/// </summary>
 public static class ShapeRenderer
 {
     private static Texture2D _pixel;
 
-    /// <summary>
-    /// Garante que o pixel texture de 1x1 exista. Essencial para desenhar
-    /// linhas, retângulos e formas primitivas.
-    /// </summary>
     internal static void EnsurePixel(GraphicsDevice device)
     {
         if (_pixel != null && !_pixel.IsDisposed && ReferenceEquals(_pixel.GraphicsDevice, device))
@@ -41,17 +29,11 @@ public static class ShapeRenderer
         _pixel.SetData(new[] { Color.White });
     }
 
-    /// <summary>
-    /// Descarta o pixel em cache para que seja recriado no próximo desenho
-    /// (necessário quando o contexto gráfico é perdido ou recriado).
-    /// </summary>
     internal static void Invalidate()
     {
         _pixel = null;
     }
 
-    // =========== LINHAS ===========
-    /// <summary>Desenha uma linha entre dois pontos.</summary>
     public static void DrawLine(
         SpriteBatch spriteBatch,
         Vector2 start,
@@ -77,7 +59,6 @@ public static class ShapeRenderer
             0f);
     }
 
-    /// <summary>Desenha uma linha tracejada entre dois pontos.</summary>
     public static void DrawDashedLine(
         SpriteBatch spriteBatch,
         Vector2 start,
@@ -111,8 +92,6 @@ public static class ShapeRenderer
         }
     }
 
-    // =========== RETÂNGULOS ===========
-    /// <summary>Desenha um retângulo preenchido.</summary>
     public static void DrawFilledRectangle(
         SpriteBatch spriteBatch,
         Rectangle rect,
@@ -122,7 +101,6 @@ public static class ShapeRenderer
         spriteBatch.Draw(_pixel, rect, color);
     }
 
-    /// <summary>Desenha um retângulo preenchido (com Vector2 e tamanho).</summary>
     public static void DrawFilledRectangle(
         SpriteBatch spriteBatch,
         Vector2 position,
@@ -133,7 +111,6 @@ public static class ShapeRenderer
         DrawFilledRectangle(spriteBatch, new Rectangle((int)position.X, (int)position.Y, width, height), color);
     }
 
-    /// <summary>Desenha a borda de um retângulo (vazio).</summary>
     public static void DrawRectangleBorder(
         SpriteBatch spriteBatch,
         Rectangle rect,
@@ -142,17 +119,15 @@ public static class ShapeRenderer
     {
         EnsurePixel(spriteBatch.GraphicsDevice);
 
-        // Top
         spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Y, rect.Width, thickness), color);
-        // Bottom
+
         spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Y + rect.Height - thickness, rect.Width, thickness), color);
-        // Left
+
         spriteBatch.Draw(_pixel, new Rectangle(rect.X, rect.Y, thickness, rect.Height), color);
-        // Right
+
         spriteBatch.Draw(_pixel, new Rectangle(rect.X + rect.Width - thickness, rect.Y, thickness, rect.Height), color);
     }
 
-    /// <summary>Desenha a borda de um retângulo (vazio, com Vector2).</summary>
     public static void DrawRectangleBorder(
         SpriteBatch spriteBatch,
         Vector2 position,
@@ -164,8 +139,6 @@ public static class ShapeRenderer
         DrawRectangleBorder(spriteBatch, new Rectangle((int)position.X, (int)position.Y, width, height), color, thickness);
     }
 
-    // =========== CÍRCULOS E PONTOS ===========
-    /// <summary>Desenha um ponto/círculo (quadrado escalado).</summary>
     public static void DrawDot(
         SpriteBatch spriteBatch,
         Vector2 center,
@@ -183,10 +156,6 @@ public static class ShapeRenderer
         spriteBatch.Draw(_pixel, rect, color);
     }
 
-    /// <summary>
-    /// Desenha um círculo preenchido usando aproximação com quads.
-    /// Mais eficiente para circlezinhos que ícones.
-    /// </summary>
     public static void DrawCircle(
         SpriteBatch spriteBatch,
         Vector2 center,
@@ -212,7 +181,6 @@ public static class ShapeRenderer
         }
     }
 
-    /// <summary>Desenha a borda de um círculo (anel).</summary>
     public static void DrawCircleBorder(
         SpriteBatch spriteBatch,
         Vector2 center,
@@ -239,8 +207,6 @@ public static class ShapeRenderer
         }
     }
 
-    // =========== POLÍGONOS ===========
-    /// <summary>Desenha um polígono (lista de pontos conectados).</summary>
     public static void DrawPolygon(
         SpriteBatch spriteBatch,
         Vector2[] points,
@@ -257,7 +223,6 @@ public static class ShapeRenderer
         }
     }
 
-    /// <summary>Desenha um polígono com lista genérica de pontos.</summary>
     public static void DrawPolygon(
         SpriteBatch spriteBatch,
         List<Vector2> points,
@@ -274,11 +239,6 @@ public static class ShapeRenderer
         }
     }
 
-    /// <summary>
-    /// Desenha um círculo PREENCHIDO, linha por linha (scanline). Poucos
-    /// draws (2x o raio), então dá pra usar até em formas grandes sem medo.
-    /// Aceita qualquer Color, incluindo alpha customizado via WithAlpha.
-    /// </summary>
     public static void DrawFilledCircle(
         SpriteBatch spriteBatch,
         Vector2 center,
@@ -304,12 +264,6 @@ public static class ShapeRenderer
         }
     }
 
-    /// <summary>
-    /// Desenha um polígono PREENCHIDO (convexo ou côncavo) via scanline:
-    /// pra cada linha horizontal, acha onde ela cruza as arestas e pinta
-    /// entre os cruzamentos. Aceita qualquer Color, incluindo alpha
-    /// customizado via WithAlpha.
-    /// </summary>
     public static void DrawFilledPolygon(
         SpriteBatch spriteBatch,
         Vector2[] points,
@@ -358,12 +312,6 @@ public static class ShapeRenderer
         }
     }
 
-    /// <summary>
-    /// Desenha um retângulo PREENCHIDO com cantos arredondados (via
-    /// "degraus" seguindo a equação do círculo — sem precisar de mesh ou
-    /// textura pré-gerada). Aceita qualquer Color, incluindo alpha
-    /// customizado via WithAlpha.
-    /// </summary>
     public static void DrawRoundedRectangle(
         SpriteBatch spriteBatch,
         Rectangle rect,
@@ -374,7 +322,6 @@ public static class ShapeRenderer
 
         radius = Math.Max(0, Math.Min(radius, Math.Min(rect.Width, rect.Height) / 2));
 
-        // Corpo central: largura total, sem as `radius` linhas de topo/base.
         var middle = new Rectangle(rect.X, rect.Y + radius, rect.Width, rect.Height - 2 * radius);
         spriteBatch.Draw(_pixel, middle, color);
 
@@ -390,11 +337,6 @@ public static class ShapeRenderer
         }
     }
 
-    // =========== FORMAS ESPECIAIS ===========
-    /// <summary>
-    /// Desenha uma cruz centrada (símbolo + ).
-    /// Útil para marcar posições especiais, pontos de interseção, etc.
-    /// </summary>
     public static void DrawCross(
         SpriteBatch spriteBatch,
         Vector2 center,
@@ -407,10 +349,6 @@ public static class ShapeRenderer
         DrawLine(spriteBatch, center - new Vector2(0, half), center + new Vector2(0, half), color, thickness);
     }
 
-    /// <summary>
-    /// Desenha um "X" centrado (símbolo x).
-    /// Útil para marcar posições inválidas, pontos remolados, etc.
-    /// </summary>
     public static void DrawX(
         SpriteBatch spriteBatch,
         Vector2 center,
@@ -423,7 +361,6 @@ public static class ShapeRenderer
         DrawLine(spriteBatch, center - new Vector2(half, -half), center + new Vector2(half, -half), color, thickness);
     }
 
-    /// <summary>Desenha uma seta simples de um ponto a outro.</summary>
     public static void DrawArrow(
         SpriteBatch spriteBatch,
         Vector2 start,
@@ -432,10 +369,8 @@ public static class ShapeRenderer
         int thickness = 1,
         float arrowHeadSize = 10f)
     {
-        // Linha principal
         DrawLine(spriteBatch, start, end, color, thickness);
 
-        // Cabeça da seta
         Vector2 direction = end - start;
         if (direction.Length() > 0)
         {

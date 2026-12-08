@@ -26,10 +26,7 @@ public class Worker
     private const int BarGap = 3;
     private const double PopupIntervalSeconds = 1.0;
 
-    // Gorros de Natal: a sprite sheet tem a linha 0 (capacete normal) e, abaixo, uma linha por gorro
-    // (linha 1 = Papai Noel, 2 = Duende, 3 = Laco). Cada linha tem a mesma altura (679 px).
-    private const float FrameHeightPx = 679f;
-    private const double HatChance = 0.30;   // chance de um trabalhador novo vir com gorro (se o jogador tiver algum)
+    private const double HatChance = 0.30;
 
     public static bool LifeEnabled { get; set; } = true;
 
@@ -50,13 +47,8 @@ public class Worker
     private double _popupTimer;
     private long _readyPopupPoints;
 
-    /// <summary>Gorro deste trabalhador: -1 = capacete normal; 0..2 = gorro de Natal.</summary>
     public int Hat { get; }
 
-    /// <summary>
-    /// hasHat diz se o jogador tem cada gorro (0..2). Se ele tiver algum, o trabalhador tem chance de vir com um
-    /// deles (sorteado entre os que o jogador tem). Vale mesmo depois que o evento de Natal acabou.
-    /// </summary>
     public Worker(Action<string> achievementUnlocker = null, Func<int, bool> hasHat = null)
     {
         Hat = RollHat(hasHat);
@@ -153,7 +145,6 @@ public class Worker
         return true;
     }
 
-    /// <summary>True se o corpo do trabalhador (retangulo dos pes ate a cabeca) encosta no retangulo informado.</summary>
     public bool Overlaps(Rectangle area, int viewportHeight)
     {
         if (!_placed)
@@ -433,7 +424,7 @@ public class Worker
         DrawBuffer.Sort((a, b) => a._y.CompareTo(b._y));
 
         int frameWidth = spriteSheet.Width / FrameCount;
-        // Altura de UMA linha da sheet (a sheet pode ter varias linhas: capacete + gorros).
+
         int frameHeight = (int)Math.Round(frameWidth / FrameAspect);
         int rows = Math.Max(1, spriteSheet.Height / frameHeight);
         frameHeight = spriteSheet.Height / rows;

@@ -643,10 +643,58 @@ public class Statistics
     private static string FormatTime(double seconds)
     {
         long total = (long)Math.Max(0, seconds);
+
+        long years = total / 31536000;
+        total %= 31536000;
+        long months = total / 2592000;
+        total %= 2592000;
+        long weeks = total / 604800;
+        total %= 604800;
+        long days = total / 86400;
+        total %= 86400;
         long hours = total / 3600;
-        long minutes = total % 3600 / 60;
+        total %= 3600;
+        long minutes = total / 60;
         long secs = total % 60;
-        return $"{hours:00}:{minutes:00}:{secs:00}";
+
+        var parts = new (long Value, string Text)[]
+        {
+            (years, years == 1 ? "1 ano" : $"{years} anos"),
+            (months, months == 1 ? "1 mês" : $"{months} meses"),
+            (weeks, $"{weeks}sem"),
+            (days, $"{days}d"),
+            (hours, $"{hours}h"),
+            (minutes, $"{minutes}min"),
+            (secs, $"{secs}s"),
+        };
+
+        int first = 0;
+
+        while (first < parts.Length - 1 && parts[first].Value == 0)
+        {
+            first++;
+        }
+
+        int last = Math.Min(parts.Length - 1, first + 2);
+
+        while (last > first && parts[last].Value == 0)
+        {
+            last--;
+        }
+
+        var result = new System.Text.StringBuilder();
+
+        for (int i = first; i <= last; i++)
+        {
+            if (result.Length > 0)
+            {
+                result.Append(' ');
+            }
+
+            result.Append(parts[i].Text);
+        }
+
+        return result.ToString();
     }
 
     private static string FormatDays(int days)
@@ -668,10 +716,29 @@ public class Statistics
         Layout();
     }
 
+    private const long SectionsRefreshMs = 100;
+    private List<Section> _cachedSections;
+    private Tab _cachedSectionsTab;
+    private long _cachedSectionsAtMs;
+
     private List<Section> BuildSections()
     {
-        return _tab == Tab.Session ? BuildSessionSections() : BuildTotalSections();
+        long now = Environment.TickCount64;
+
+        if (_cachedSections != null && _cachedSectionsTab == _tab && now - _cachedSectionsAtMs < SectionsRefreshMs)
+        {
+            return _cachedSections;
+        }
+
+        _cachedSections = _tab == Tab.Session ? BuildSessionSections() : BuildTotalSections();
+        _cachedSectionsTab = _tab;
+        _cachedSectionsAtMs = now;
+        return _cachedSections;
     }
+
+    private bool HasBoughtUpgrade(int owned) => _data.UpgradesPurchasedTotal > 0 || owned > 0;
+
+    private bool HasClicked() => _data.TotalClicks > 0 || _data.SessionClicks > 0;
 
     private List<Section> BuildSessionSections()
     {
@@ -683,7 +750,10 @@ public class Statistics
         var current = new Section { Title = "Sessão Atual" };
         current.Rows.Add(new("Pontuação Atual", FormatNumber(score)));
         current.Rows.Add(new("Pontuação Máxima", FormatNumber(Math.Max(_data.SessionMaxScore, score))));
-        current.Rows.Add(new("Upgrades Comprados", FormatNumber(upgrades)));
+        if (HasBoughtUpgrade(upgrades))
+        {
+            current.Rows.Add(new("Upgrades Comprados", FormatNumber(upgrades)));
+        }
 
         if (_data.WorkersHiredTotal > 0)
         {
@@ -692,7 +762,10 @@ public class Statistics
 
         current.Rows.Add(new("Conquistas Desbloqueadas", $"{unlocked}/{total}"));
         current.Rows.Add(new("Eventos Participados", FormatNumber(_data.SessionEventsParticipated)));
-        current.Rows.Add(new("Cliques na Sessão", FormatNumber(_data.SessionClicks)));
+        if (HasClicked())
+        {
+            current.Rows.Add(new("Cliques na Sessão", FormatNumber(_data.SessionClicks)));
+        }
         current.Rows.Add(new("Tempo de Sessão", FormatTime(_data.SessionSeconds)));
 
         if (_data.ConsoleUnlocked)
@@ -725,9 +798,17 @@ public class Statistics
         points.Rows.Add(new("Pontuação Total", FormatNumber(_data.TotalEarned)));
 
         var progress = new Section { Title = "Progresso Geral" };
-        progress.Rows.Add(new("Cliques Totais", FormatNumber(_data.TotalClicks)));
+        if (HasClicked())
+        {
+            progress.Rows.Add(new("Cliques Totais", FormatNumber(_data.TotalClicks)));
+        }
+
         progress.Rows.Add(new("Tempo de Jogo", FormatTime(_data.PlayTimeSeconds)));
-        progress.Rows.Add(new("Upgrades Comprados no Total", FormatNumber(_data.UpgradesPurchasedTotal)));
+
+        if (HasBoughtUpgrade(UpgradesPurchasedProvider?.Invoke() ?? 0))
+        {
+            progress.Rows.Add(new("Upgrades Comprados no Total", FormatNumber(_data.UpgradesPurchasedTotal)));
+        }
 
         if (_data.WorkersHiredTotal > 0)
         {
@@ -740,6 +821,7 @@ public class Statistics
         }
 
         progress.Rows.Add(new("Eventos Participados", FormatNumber(_data.EventsParticipated)));
+        progress.Rows.Add(new("Versões Jogadas", FormatNumber(GenericClickerGame.Data.Save.PlayedVersionsCount())));
         progress.Rows.Add(new("Primeira Entrada", string.IsNullOrEmpty(_data.FirstJoinDate) ? "Não disponível" : _data.FirstJoinDate));
         progress.Rows.Add(new("Sequência Atual", FormatDays(CurrentStreakProvider?.Invoke() ?? _data.CurrentStreak)));
         progress.Rows.Add(new("Maior Sequência", FormatDays(MaxStreakProvider?.Invoke() ?? _data.MaxStreak)));

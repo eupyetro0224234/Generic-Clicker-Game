@@ -340,8 +340,9 @@ public sealed class Image
                 _pending = result.Image;
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Log.DownloadFailed("Imagem", ManifestUrl, ex);
         }
         finally
         {
@@ -361,6 +362,7 @@ public sealed class Image
 
         if (!response.IsSuccessStatusCode)
         {
+            Log.DownloadFailed("Imagem", ManifestUrl, $"HTTP {(int)response.StatusCode} ({response.StatusCode})");
             return (false, null);
         }
 
@@ -375,6 +377,7 @@ public sealed class Image
 
         if (manifest == null || !TryReadId(manifest.Id, out long id))
         {
+            Log.DownloadFailed("Imagem", ManifestUrl, "o manifest.json veio inválido ou sem id");
             return (false, null);
         }
 
@@ -398,6 +401,7 @@ public sealed class Image
 
         if (!fileResponse.IsSuccessStatusCode)
         {
+            Log.DownloadFailed("Imagem", url, $"HTTP {(int)fileResponse.StatusCode} ({fileResponse.StatusCode})");
             return (false, null);
         }
 
@@ -405,6 +409,7 @@ public sealed class Image
 
         if (length.HasValue && length.Value > MaxImageBytes)
         {
+            Log.DownloadFailed("Imagem", url, $"arquivo grande demais ({length.Value} bytes)");
             return (false, null);
         }
 
@@ -412,6 +417,7 @@ public sealed class Image
 
         if (bytes.Length == 0 || bytes.Length > MaxImageBytes)
         {
+            Log.DownloadFailed("Imagem", url, bytes.Length == 0 ? "o arquivo veio vazio" : $"arquivo grande demais ({bytes.Length} bytes)");
             return (false, null);
         }
 

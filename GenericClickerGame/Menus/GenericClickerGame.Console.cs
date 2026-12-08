@@ -1406,6 +1406,18 @@ public class Console
             }
         }
 
+        for (Keys key = Keys.NumPad0; key <= Keys.NumPad9; key++)
+        {
+            if (Pressed(key))
+            {
+                return (char)('0' + (key - Keys.NumPad0));
+            }
+        }
+
+        if (Pressed(Keys.Subtract)) return '-';
+        if (Pressed(Keys.Decimal)) return '.';
+        if (Pressed(Keys.Divide)) return '/';
+
         if (Pressed(Keys.Space)) return ' ';
         if (Pressed(Keys.OemMinus)) return '-';
         if (Pressed(Keys.OemComma)) return ',';

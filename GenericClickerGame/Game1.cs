@@ -188,6 +188,8 @@ public class Game1 : Game, IGameContext
         }
     }
 
+    private static int DesktopWindowHeight(DisplayMode mode) => mode.Height + 1;
+
     protected override void Initialize()
     {
         Exiting += (s, e) =>
@@ -216,7 +218,7 @@ public class Game1 : Game, IGameContext
             Window.IsBorderless = true;
             _graphics.IsFullScreen = false;
             _graphics.PreferredBackBufferWidth = mode.Width;
-            _graphics.PreferredBackBufferHeight = mode.Height;
+            _graphics.PreferredBackBufferHeight = DesktopWindowHeight(mode);
             _graphics.ApplyChanges();
             Window.Position = Point.Zero;
 
@@ -224,15 +226,17 @@ public class Game1 : Game, IGameContext
             {
                 var currentMode = GraphicsAdapter.DefaultAdapter.CurrentDisplayMode;
 
+                int targetHeight = DesktopWindowHeight(currentMode);
+
                 bool sizeChanged = _graphics.PreferredBackBufferWidth != currentMode.Width
-                    || _graphics.PreferredBackBufferHeight != currentMode.Height
+                    || _graphics.PreferredBackBufferHeight != targetHeight
                     || GraphicsDevice.Viewport.Width != currentMode.Width
-                    || GraphicsDevice.Viewport.Height != currentMode.Height;
+                    || GraphicsDevice.Viewport.Height != targetHeight;
 
                 if (sizeChanged)
                 {
                     _graphics.PreferredBackBufferWidth = currentMode.Width;
-                    _graphics.PreferredBackBufferHeight = currentMode.Height;
+                    _graphics.PreferredBackBufferHeight = targetHeight;
                     _graphics.ApplyChanges();
                 }
 
@@ -259,6 +263,7 @@ public class Game1 : Game, IGameContext
 
     protected override void LoadContent()
     {
+        Log.StartSession();
         _score = Save.LoadScore();
 
         if (OperatingSystem.IsAndroid())
@@ -387,6 +392,7 @@ public class Game1 : Game, IGameContext
         _settings.ImageViewed = _image.Viewed;
 
         _configMenu.SetVertical(_settings.GetToggle("Menu vertical"));
+        _formatScore = _settings.GetToggle("Formatar pontuação");
 
         _button.LeftClickAllowed = () => _settings.IsLeftClickAllowed;
         _button.RightClickAllowed = () => _settings.IsRightClickAllowed;
@@ -403,6 +409,14 @@ public class Game1 : Game, IGameContext
         try
         {
             _achievements.UnlockSound = Content.Load<SoundEffect>("Songs/Achievements");
+        }
+        catch
+        {
+        }
+
+        try
+        {
+            _achievements.ItemSound = Content.Load<SoundEffect>("Songs/Item");
         }
         catch
         {
@@ -584,8 +598,90 @@ public class Game1 : Game, IGameContext
         }
 
         UpdateScoreDisplay();
+        WarmUpFirstUse();
 
         OnGameInitialized?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void WarmUpFirstUse()
+    {
+        if (OperatingSystem.IsAndroid())
+        {
+            return;
+        }
+
+        _achievements.WarmUpSound();
+
+        var thread = new System.Threading.Thread(() =>
+        {
+            Achievements.WarmUpSerialization();
+            Save.WarmUpSerialization();
+            PrepareGameMethods();
+        })
+        {
+            IsBackground = true,
+            Priority = System.Threading.ThreadPriority.BelowNormal,
+            Name = "WarmUp"
+        };
+
+        thread.Start();
+    }
+
+    private static void PrepareGameMethods()
+    {
+        const System.Reflection.BindingFlags flags =
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static |
+            System.Reflection.BindingFlags.DeclaredOnly;
+
+        Type[] types;
+
+        try
+        {
+            types = typeof(Game1).Assembly.GetTypes();
+        }
+        catch (System.Reflection.ReflectionTypeLoadException ex)
+        {
+            types = Array.FindAll(ex.Types, t => t != null);
+        }
+
+        foreach (var type in types)
+        {
+            if (type.ContainsGenericParameters)
+            {
+                continue;
+            }
+
+            System.Reflection.MethodBase[] methods;
+
+            try
+            {
+                methods = [.. type.GetMethods(flags), .. type.GetConstructors(flags)];
+            }
+            catch
+            {
+                continue;
+            }
+
+            foreach (var method in methods)
+            {
+                if (method.IsAbstract || method.ContainsGenericParameters ||
+                    (method.MethodImplementationFlags & System.Reflection.MethodImplAttributes.InternalCall) != 0 ||
+                    (method.Attributes & System.Reflection.MethodAttributes.PinvokeImpl) != 0 ||
+                    method.GetMethodBody() == null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(method.MethodHandle);
+                }
+                catch
+                {
+                }
+            }
+        }
     }
 
     protected override void UnloadContent()
@@ -620,6 +716,8 @@ public class Game1 : Game, IGameContext
         {
             _configMenu.SetVertical(_settings.GetToggle("Menu vertical"));
         }
+
+        RefreshScoreFormatSetting();
 
         if (SafeArea.ConsumeChanged())
         {
@@ -703,6 +801,12 @@ public class Game1 : Game, IGameContext
         }
 
         var keyboardState = Keyboard.GetState();
+
+        if (!OperatingSystem.IsAndroid())
+        {
+            keyboardState = ApplyGamePadBAsEscape(keyboardState);
+        }
+
         var mouseState = OperatingSystem.IsAndroid() ? ReadAndroidMouseState() : Mouse.GetState();
         _androidPointerState = mouseState;
 
@@ -739,6 +843,11 @@ public class Game1 : Game, IGameContext
         if (_exitHandler.Active)
         {
             _exitHandler.Update(gameTime, keyboardState, _previousKeyboardState, mouseState, _previousMouseState, altF4PressedNow);
+
+            if (_exitHandler.QuitFadeAlpha > 0f)
+            {
+                _achievements.FadeOutSoundsNow();
+            }
 
             _home.AdvanceAnimation(gameTime);
 
@@ -799,7 +908,12 @@ public class Game1 : Game, IGameContext
 
             _home.Update(gameTime, mouseState, keyboardState);
 
-            if (_home.Visible && ((closeOrToggleKeyPressed && !wasIntro) || altF4PressedNow))
+            if (wasIntro && !_home.IntroActive)
+            {
+                _startupFadeAlpha = 0f;
+            }
+
+            if (_home.Visible && !wasIntro && !_home.IntroActive && closeOrToggleKeyPressed)
             {
                 _exitHandler.Start(_spriteBatch, GraphicsDevice.Viewport.Width, GraphicsDevice.Viewport.Height);
             }
@@ -1590,7 +1704,7 @@ public class Game1 : Game, IGameContext
             return WithoutKey(keyboardState, Keys.Escape);
         }
 
-        if (escapeDown && !_previousKeyboardState.IsKeyDown(Keys.Escape) && _achievements.CanDismissPopup)
+        if (escapeDown && !_previousKeyboardState.IsKeyDown(Keys.Escape) && _achievements.CanDismissPopup && !AnythingOpenOnScreen())
         {
             _achievements.DismissPopup();
             _swallowEscape = true;
@@ -1598,6 +1712,23 @@ public class Game1 : Game, IGameContext
         }
 
         return keyboardState;
+    }
+
+    private bool AnythingOpenOnScreen()
+    {
+        return (_upgrades?.Visible ?? false)
+            || (_configMenu?.Visible ?? false)
+            || (_console?.Visible ?? false)
+            || (_controlsPanel?.Visible ?? false)
+            || (_settings?.Visible ?? false)
+            || (_achievements?.Visible ?? false)
+            || (_statistics?.Visible ?? false)
+            || (_events?.Visible ?? false)
+            || (_inventory?.Visible ?? false)
+            || (_info?.Visible ?? false)
+            || (_controls?.Visible ?? false)
+            || (_image?.Visible ?? false)
+            || (_exitHandler?.Active ?? false);
     }
 
     private static KeyboardState WithoutKey(KeyboardState state, Keys key)
@@ -2011,6 +2142,27 @@ public class Game1 : Game, IGameContext
     private void ResetAchievements()
     {
         _achievements.ResetAll();
+    }
+
+    private static KeyboardState ApplyGamePadBAsEscape(KeyboardState raw)
+    {
+        bool padB = false;
+
+        try
+        {
+            padB = GamePad.GetState(PlayerIndex.One).Buttons.B == ButtonState.Pressed;
+        }
+        catch
+        {
+        }
+
+        if (!padB || raw.IsKeyDown(Keys.Escape))
+        {
+            return raw;
+        }
+
+        var keys = new List<Keys>(raw.GetPressedKeys()) { Keys.Escape };
+        return new KeyboardState(keys.ToArray());
     }
 
     private const long BackEscapeDebounceMs = 350;
@@ -2703,14 +2855,53 @@ public class Game1 : Game, IGameContext
 
     public void SetScore(long newScore)
     {
+        long previous = _score;
         _score = Math.Max(0L, newScore);
+        _achievements?.NoteConsoleScore(previous, _score);
         OnScoreChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private bool _formatScore = true;
+
+    private static readonly string[] ScoreSuffixes = { "", "K", "M", "B", "T", "Qa", "Qi" };
+
+    internal static string FormatScoreCompact(long value)
+    {
+        if (value > -1000 && value < 1000)
+        {
+            return value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        bool negative = value < 0;
+        decimal number = Math.Abs((decimal)value);
+        int index = 0;
+
+        while (number >= 1000m && index < ScoreSuffixes.Length - 1)
+        {
+            number /= 1000m;
+            index++;
+        }
+
+        decimal truncated = Math.Truncate(number * 100m) / 100m;
+        string text = truncated.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
+        return (negative ? "-" : "") + text + ScoreSuffixes[index];
+    }
+
+    private void RefreshScoreFormatSetting()
+    {
+        bool format = _settings?.GetToggle("Formatar pontuação") ?? true;
+
+        if (format != _formatScore)
+        {
+            _formatScore = format;
+            UpdateScoreDisplay();
+        }
     }
 
     private void UpdateScoreDisplay()
     {
         ((IGameContext)this).ShowText(
-            _score.ToString(),
+            _formatScore ? FormatScoreCompact(_score) : _score.ToString(),
             _scoreTextPosition,
             Color.Black,
             scale: _scoreTextScale,

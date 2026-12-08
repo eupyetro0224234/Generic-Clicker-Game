@@ -76,6 +76,7 @@ public class Settings
         ["Mostrar descrição de conquistas bloqueadas"] = false,
         ["Menu vertical"] = false,
         ["Mostrar sequência"] = true,
+        ["Formatar pontuação"] = true,
         ["Exibir imagens"] = true,
         ["Auto compra"] = true,
         ["Mostrar hitbox"] = false,
@@ -247,6 +248,7 @@ public class Settings
         keys.Add("Mostrar descrição de conquistas bloqueadas");
         keys.Add("Menu vertical");
         keys.Add("Mostrar sequência");
+        keys.Add("Formatar pontuação");
 
         if (OperatingSystem.IsAndroid())
         {

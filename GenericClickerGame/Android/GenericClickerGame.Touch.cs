@@ -3,10 +3,6 @@ using System.Collections.Generic;
 
 namespace GenericClickerGame.Android;
 
-// Toques crus vindos do MotionEvent do Android (alimentado pela Activity1).
-// Nao passa pelo TouchPanel do MonoGame: sem limite artificial de dedos e sem
-// perder toques rapidos (o TouchPanel "envelhece" o estado a cada GetState()).
-// Tambem guarda o estado de um mouse fisico (Bluetooth / USB-OTG): posicao, botoes e roda.
 public static class Touch
 {
     public readonly struct Pointer
@@ -15,7 +11,6 @@ public static class Touch
         public readonly int X;
         public readonly int Y;
 
-        // True quando o ponteiro e o botao esquerdo de um mouse fisico (e nao um dedo).
         public readonly bool Mouse;
 
         public Pointer(int id, int x, int y, bool mouse = false)
@@ -51,7 +46,6 @@ public static class Touch
 
     public static volatile bool Enabled;
 
-    // ---- Mouse fisico ----
     private static float _mouseX;
     private static float _mouseY;
     private static bool _mouseLeft;
@@ -62,32 +56,22 @@ public static class Touch
     private static int _pendingMiddle;
     private static long _lastRightTick;
 
-    // True enquanto o ultimo input foi de um mouse (volta a false no primeiro toque de dedo).
     public static volatile bool MouseActive;
 
-    // Ficam true na sessao inteira assim que o aparelho "mostra" que tem toque / mouse.
-    // As configuracoes e a tela de controles usam isso pra decidir o que mostrar.
     public static volatile bool TouchSeen;
     public static volatile bool MouseSeen;
 
-    // Teclado fisico (Bluetooth / USB-OTG / "Vincular ao celular" do Windows).
-    // Quando true, o console e a tela de sair funcionam como no PC: sem teclado virtual, sem subir a tela.
-    // Duas fontes: a varredura de dispositivos (Scanned) e o aprendizado por tecla digitada (Learned).
     private static volatile bool _keyboardScanned;
     private static volatile bool _keyboardLearned;
 
     public static bool HardwareKeyboard => _keyboardScanned || _keyboardLearned;
 
-    // Chamado pela Activity quando muda a lista de dispositivos de entrada.
     public static void SetKeyboardScanned(bool present) => _keyboardScanned = present;
 
-    // Chamado pela Activity ao receber uma tecla de letra vinda de um dispositivo que nao e o teclado virtual.
     public static void SetKeyboardLearned(bool learned) => _keyboardLearned = learned;
 
-    // O jogo liga isso quando quer esconder o ponteiro do sistema (intro do nome, evento de Ano Novo).
     private static volatile bool _hidePointer;
 
-    // A Activity se registra aqui pra aplicar a mudanca na hora (sem esperar o mouse mexer).
     public static Action PointerChanged;
 
     public static bool HidePointer
@@ -111,17 +95,14 @@ public static class Touch
 
     public static bool FrameMouseDown { get; private set; }
 
-    // Quantos "tiques" de roda, cliques direitos e cliques do meio chegaram desde o frame anterior.
     public static int FrameWheel { get; private set; }
 
     public static int FrameRightPress { get; private set; }
 
     public static int FrameMiddlePress { get; private set; }
 
-    // Toques novos desde o frame anterior (inclui toques rapidos que ja soltaram).
     public static IReadOnlyList<Pointer> FramePressed => _framePressed;
 
-    // Todos os dedos que estao encostados agora.
     public static IReadOnlyList<Pointer> FrameDown => _frameDown;
 
     public static void SetViewSize(float width, float height)
@@ -161,7 +142,6 @@ public static class Touch
         }
     }
 
-    // Novo gesto (primeiro dedo): nenhum outro dedo pode estar encostado.
     public static void ReleaseAllDown()
     {
         lock (Gate)
@@ -181,7 +161,6 @@ public static class Touch
         }
     }
 
-    // Estado atual dos botoes do mouse. Cliques direito/do meio contam na subida (false -> true).
     public static void MouseButtons(bool left, bool right, bool middle)
     {
         lock (Gate)
@@ -207,7 +186,6 @@ public static class Touch
         }
     }
 
-    // O Android transforma o botao direito do mouse em "Voltar"; a Activity repassa pra ca.
     public static void MouseRightFromBack()
     {
         lock (Gate)
@@ -276,7 +254,6 @@ public static class Touch
         FrameMouseDown = false;
     }
 
-    // Chamado uma vez por Update. Converte para as coordenadas da viewport do jogo.
     public static void BeginFrame(int targetWidth, int targetHeight)
     {
         _framePressed.Clear();

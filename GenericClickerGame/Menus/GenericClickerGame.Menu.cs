@@ -18,7 +18,6 @@ public class Menu
     private static readonly HashSet<string> FullWidthOptions = new();
 
     private const int BaseIconCirclePadding = 6;
-    private const float IconImageScale = 1.3f;
     private const int BaseBorderThickness = 2;
 
     private const float IconHoverScaleTarget = 1.12f;
@@ -767,47 +766,6 @@ public class Menu
         var texture = new Texture2D(_device, width, height);
         texture.SetData(data);
         return texture;
-    }
-
-    private Texture2D ApplyCircularMask(Texture2D source, int size)
-    {
-        size = Math.Max(size, 1);
-
-        var sourceData = new Color[source.Width * source.Height];
-        source.GetData(sourceData);
-
-        var outData = new Color[size * size];
-        float halfSize = size / 2f;
-        float radius = halfSize - 1f;
-
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float px = x + 0.5f - halfSize;
-                float py = y + 0.5f - halfSize;
-                float dist = MathF.Sqrt(px * px + py * py);
-                float coverage = MathHelper.Clamp(radius - dist + 1f, 0f, 1f);
-
-                if (coverage <= 0f)
-                {
-                    outData[y * size + x] = Color.Transparent;
-                    continue;
-                }
-
-                int srcX = (int)((x / (float)size) * source.Width);
-                int srcY = (int)((y / (float)size) * source.Height);
-                srcX = Math.Clamp(srcX, 0, source.Width - 1);
-                srcY = Math.Clamp(srcY, 0, source.Height - 1);
-
-                var srcColor = sourceData[srcY * source.Width + srcX];
-                outData[y * size + x] = srcColor * coverage;
-            }
-        }
-
-        var masked = new Texture2D(_device, size, size);
-        masked.SetData(outData);
-        return masked;
     }
 
     private static float RoundedBoxSdf(float px, float py, float halfW, float halfH, float r)

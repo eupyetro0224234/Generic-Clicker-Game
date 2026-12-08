@@ -7,24 +7,15 @@ using Microsoft.Xna.Framework.Input;
 
 namespace GenericClickerGame.Mods;
 
-/// <summary>
-/// Teclas modificadoras que podem fazer parte de um atalho (some com |).
-///
-/// Ctrl, Shift e Alt aceitam o lado esquerdo OU o direito (é assim que os atalhos do jogo funcionam).
-/// Para um mod separar os lados, use LeftCtrl / RightCtrl, LeftShift / RightShift, LeftAlt / RightAlt:
-/// LeftShift só dispara com o Shift esquerdo (e o direito solto), e assim por diante.
-/// Não dá para misturar o genérico com o lado da mesma tecla (Shift | LeftShift é erro).
-/// </summary>
 [Flags]
 public enum ShortcutModifiers
 {
     None = 0,
 
-    /// <summary>Ctrl de qualquer lado.</summary>
     Ctrl = 1,
-    /// <summary>Shift de qualquer lado.</summary>
+
     Shift = 2,
-    /// <summary>Alt de qualquer lado.</summary>
+
     Alt = 4,
 
     LeftCtrl = 16,
@@ -35,101 +26,60 @@ public enum ShortcutModifiers
     RightAlt = 512,
 }
 
-/// <summary>
-/// Ações que o próprio jogo já tem e que um mod pode ligar a uma combinação de teclas
-/// extra, com <see cref="IShortcuts.AddGameAction"/>.
-/// </summary>
 public enum GameAction
 {
-    /// <summary>Abre / fecha os upgrades (igual à tecla U).</summary>
     OpenUpgrades,
-    /// <summary>Abre / fixa os upgrades (igual a Ctrl + U).</summary>
+
     PinUpgrades,
-    /// <summary>Abre / fecha o menu (igual à tecla M).</summary>
+
     OpenMenu,
-    /// <summary>Abre / fixa o menu (igual a Ctrl + M).</summary>
+
     PinMenu,
-    /// <summary>Ativa / desativa a auto compra (igual à tecla P). Só funciona depois de comprar o upgrade.</summary>
+
     ToggleAutoBuy,
-    /// <summary>Abre as configurações (igual a Ctrl + C).</summary>
+
     OpenSettings,
-    /// <summary>Abre / fecha a tela de controles (igual a Ctrl + Shift + C).</summary>
+
     OpenControls,
-    /// <summary>Mostra / oculta o painel de controles (igual a Alt + Shift + C).</summary>
+
     ToggleControlsPanel,
-    /// <summary>Abre as conquistas (igual a Ctrl + A).</summary>
+
     OpenAchievements,
-    /// <summary>Abre / fecha o console (igual a Ctrl + T). Só funciona depois de desbloquear o console.</summary>
+
     OpenConsole,
-    /// <summary>Mostra / oculta a hitbox do botão (igual a F3 + B).</summary>
+
     ToggleHitboxDebug,
-    /// <summary>Abre os eventos (igual a Ctrl + E).</summary>
+
     OpenEvents,
-    /// <summary>Abre as estatísticas (igual a Ctrl + S).</summary>
+
     OpenStatistics,
-    /// <summary>Abre as informações (igual a Ctrl + I).</summary>
+
     OpenInfo,
-    /// <summary>Abre o inventário (igual a Ctrl + Shift + I).</summary>
+
     OpenInventory,
 }
 
-/// <summary>
-/// Atalhos de teclado para mods.
-///
-/// Tudo que um mod registrar aqui:
-///   - funciona na tela principal do jogo (as mesmas situações em que U, M, P etc. funcionam:
-///     não dispara com uma tela cheia aberta nem enquanto se digita no console);
-///   - aparece sozinho na tela de Controles (teclado desenhado, em roxo, com o nome do mod)
-///     e no painel de controles (Alt + Shift + C);
-///   - é removido automaticamente quando o mod é descarregado.
-///
-/// O "dono" é o assembly que chamou, então dois mods podem usar o mesmo id sem conflito.
-/// Duas ações não podem usar a mesma combinação: se a combinação já for do jogo ou de outro
-/// mod, Add / AddGameAction devolvem false e escrevem o motivo no console.
-///
-/// A combinação é exata: Add("x", ..., Keys.K, ShortcutModifiers.Ctrl, ...) dispara só com Ctrl + K,
-/// e não com Ctrl + Shift + K. Ctrl vale para os dois lados; LeftCtrl / RightCtrl (e o mesmo para
-/// Shift e Alt) separam os lados, então o mesmo mod pode ter Shift esquerdo + J e Shift direito + J
-/// como atalhos diferentes. Os atalhos do jogo sempre aceitam os dois lados, por isso
-/// LeftCtrl + C continua conflitando com o Ctrl + C do jogo.
-///
-/// Exemplos (dentro de IMod.Init):
-///
-///     // Ação do próprio mod
-///     IShortcuts.Add("boost", "Ativa o turbo", Keys.K, ShortcutModifiers.Ctrl, () => ToggleBoost());
-///
-///     // Só funciona depois de uma condição (senão aparece apagado, com a dica)
-///     IShortcuts.Add("nuke", "Explode tudo", Keys.N, ShortcutModifiers.Alt, Nuke,
-///         isAvailable: () => _unlocked, lockedHint: "Disponível depois de desbloquear a bomba");
-///
-///     // Outra tecla para uma ação do jogo (a tecla original continua funcionando)
-///     IShortcuts.AddGameAction("quick-upgrades", GameAction.OpenUpgrades, Keys.F2, ShortcutModifiers.None);
-/// </summary>
 public static class IShortcuts
 {
-    // ------------------------------------------------------------------
-    // Estado interno
-    // ------------------------------------------------------------------
-
     private const int MaxEntriesPerMod = 32;
     private const int AllModifiers = 1 | 2 | 4 | 16 | 32 | 64 | 128 | 256 | 512;
 
     private enum Side
     {
-        None,   // nenhum lado pode estar apertado
-        Any,    // um dos lados (ou os dois)
-        Left,   // só o esquerdo
-        Right,  // só o direito
+        None,
+        Any,
+        Left,
+        Right,
     }
 
     private sealed class Entry
     {
         public string Id;
         public string Owner;
-        public string Description;   // null em ação do jogo sem descrição própria
+        public string Description;
         public Keys Key;
         public ShortcutModifiers Modifiers;
-        public Action Callback;      // null em ação do jogo
+        public Action Callback;
         public GameAction? Game;
         public Func<bool> Available;
         public string LockedHint;
@@ -142,7 +92,6 @@ public static class IShortcuts
         public Func<bool> Available;
     }
 
-    /// <summary>Cópia somente-leitura de um atalho, usada pelas telas de Controles.</summary>
     internal sealed class ModBinding
     {
         public string Owner;
@@ -179,26 +128,8 @@ public static class IShortcuts
     private static readonly Dictionary<GameAction, GameHandler> GameHandlers = new();
     private static int _version;
 
-    /// <summary>Muda sempre que a lista de atalhos muda; as telas usam para saber quando reconstruir.</summary>
     internal static int Version => Volatile.Read(ref _version);
 
-    // ------------------------------------------------------------------
-    // API para mods
-    // ------------------------------------------------------------------
-
-    /// <summary>
-    /// Registra um atalho que executa uma ação do mod. Devolve true se foi registrado
-    /// e false se a combinação já está em uso (o motivo vai para o console).
-    /// Registrar de novo o mesmo id atualiza o atalho existente.
-    /// </summary>
-    /// <param name="id">Identificador do atalho dentro do mod.</param>
-    /// <param name="description">Texto mostrado na tela de Controles.</param>
-    /// <param name="key">Tecla principal. Precisa existir no teclado desenhado em Controles.</param>
-    /// <param name="modifiers">Ctrl, Shift e/ou Alt (some com |). A combinação é exata.</param>
-    /// <param name="onPressed">Roda no momento em que o jogador aperta a combinação.</param>
-    /// <param name="isAvailable">Opcional. Enquanto devolver false, o atalho não dispara e aparece apagado.</param>
-    /// <param name="lockedHint">Texto mostrado no lugar da descrição quando o atalho está indisponível.</param>
-    /// <param name="showInPanel">Se o atalho também aparece no painel de controles (Alt + Shift + C).</param>
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static bool Add(
         string id,
@@ -219,10 +150,6 @@ public static class IShortcuts
         return Register(owner, id, description, key, modifiers, onPressed, null, isAvailable, lockedHint, showInPanel);
     }
 
-    /// <summary>
-    /// Liga uma combinação de teclas extra a uma ação que o jogo já tem. A tecla original
-    /// continua funcionando. Se não passar description, usa a descrição da própria ação.
-    /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static bool AddGameAction(
         string id,
@@ -241,7 +168,6 @@ public static class IShortcuts
         return Register(owner, id, description, key, modifiers, null, action, null, null, showInPanel);
     }
 
-    /// <summary>Remove um atalho do mod que chamou. Devolve true se existia.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static bool Remove(string id)
     {
@@ -263,10 +189,6 @@ public static class IShortcuts
         }
     }
 
-    /// <summary>
-    /// Diz por que a combinação não pode ser usada (já é do jogo, de outro mod, ou a tecla
-    /// não existe no teclado de Controles). Devolve null se estiver livre.
-    /// </summary>
     public static string FindConflict(Keys key, ShortcutModifiers modifiers)
     {
         ValidateModifiers(modifiers);
@@ -277,17 +199,8 @@ public static class IShortcuts
         }
     }
 
-    /// <summary>Atalho para <c>FindConflict(key, modifiers) == null</c>.</summary>
     public static bool IsFree(Keys key, ShortcutModifiers modifiers) => FindConflict(key, modifiers) == null;
 
-    // ------------------------------------------------------------------
-    // Uso do ModLoader
-    // ------------------------------------------------------------------
-
-    /// <summary>
-    /// Chamado pelo ModLoader quando um mod é descarregado (ou falha ao iniciar), para que
-    /// nenhum atalho fique apontando para código que não existe mais.
-    /// </summary>
     public static void RemoveAllFrom(string assemblyName)
     {
         if (string.IsNullOrWhiteSpace(assemblyName))
@@ -304,11 +217,6 @@ public static class IShortcuts
         }
     }
 
-    // ------------------------------------------------------------------
-    // Uso interno do jogo. Não visível para mods.
-    // ------------------------------------------------------------------
-
-    /// <summary>O jogo diz como executar cada GameAction (chamado pelo Shortcuts).</summary>
     internal static void SetGameActionHandler(GameAction action, Action run, Func<bool> available = null)
     {
         lock (Sync)
@@ -318,10 +226,8 @@ public static class IShortcuts
         }
     }
 
-    /// <summary>Roda os atalhos de mod que acabaram de ser apertados. Chamado todo frame pelo Shortcuts.</summary>
     internal static void Dispatch(KeyboardState current, KeyboardState previous)
     {
-        // F3 é a tecla de debug do jogo (F3 + B); com ela segurada nenhum atalho de mod dispara.
         if (current.IsKeyDown(Keys.F3))
         {
             return;
@@ -359,7 +265,6 @@ public static class IShortcuts
             return;
         }
 
-        // Fora do lock: o código do mod pode registrar / remover atalhos sem travar.
         foreach (var (entry, handler) in due)
         {
             try
@@ -383,7 +288,6 @@ public static class IShortcuts
         }
     }
 
-    /// <summary>Lista atual de atalhos, já com descrição e disponibilidade resolvidas.</summary>
     internal static List<ModBinding> Snapshot()
     {
         var result = new List<ModBinding>();
@@ -421,7 +325,6 @@ public static class IShortcuts
         return result;
     }
 
-    /// <summary>"Ctrl + Shift + K", no mesmo formato do painel de controles.</summary>
     internal static string FormatCombo(Keys key, ShortcutModifiers modifiers)
     {
         var parts = new List<string>(4);
@@ -433,10 +336,6 @@ public static class IShortcuts
 
         return string.Join(" + ", parts);
     }
-
-    // ------------------------------------------------------------------
-    // Helpers
-    // ------------------------------------------------------------------
 
     private static bool Register(
         string owner,
@@ -458,7 +357,6 @@ public static class IShortcuts
         ValidateModifiers(modifiers);
         id = id.Trim();
 
-        // Ação do mod sempre tem texto; ação do jogo sem texto usa o da própria ação (resolvido no Snapshot).
         description = game.HasValue && string.IsNullOrWhiteSpace(description)
             ? null
             : ISettings.CleanText(description, id);
@@ -511,7 +409,6 @@ public static class IShortcuts
         }
     }
 
-    // Chamar com Sync travado. ignoreOwner/ignoreId = o próprio atalho, ao registrar de novo o mesmo id.
     private static string FindConflictCore(Keys key, ShortcutModifiers modifiers, string ignoreOwner, string ignoreId)
     {
         string combo = FormatCombo(key, modifiers);
@@ -526,7 +423,6 @@ public static class IShortcuts
             return $"a tecla {GenericClickerGame.Menus.Controls.KeyLabel(key)} não existe no teclado mostrado na tela de Controles. Use letras, números, F1-F12 ou pontuação.";
         }
 
-        // Os atalhos do jogo aceitam os dois lados; então LeftCtrl + C também dispara o Ctrl + C do jogo.
         if (GenericClickerGame.Menus.Controls.IsBuiltInReserved(key, Generic(modifiers), out string builtInDescription))
         {
             return $"{combo} já é usado pelo jogo ({builtInDescription}).";
@@ -564,7 +460,6 @@ public static class IShortcuts
         CheckFamily(modifiers, ShortcutModifiers.Alt, ShortcutModifiers.LeftAlt, ShortcutModifiers.RightAlt, "Alt");
     }
 
-    // Em cada tecla (Ctrl, Shift, Alt) só uma opção: qualquer lado, só o esquerdo ou só o direito.
     private static void CheckFamily(ShortcutModifiers m, ShortcutModifiers any, ShortcutModifiers left, ShortcutModifiers right, string name)
     {
         int chosen = ((m & any) != 0 ? 1 : 0) + ((m & left) != 0 ? 1 : 0) + ((m & right) != 0 ? 1 : 0);
@@ -586,7 +481,6 @@ public static class IShortcuts
         _ => rightDown && !leftDown,
     };
 
-    // Existe algum estado do teclado que satisfaz os dois lados ao mesmo tempo?
     private static bool SidesOverlap(Side a, Side b) =>
         a == Side.None || b == Side.None ? a == b : a == Side.Any || b == Side.Any || a == b;
 
@@ -600,7 +494,6 @@ public static class IShortcuts
         && SidesOverlap(SideOf(a, ShortcutModifiers.Shift, ShortcutModifiers.LeftShift, ShortcutModifiers.RightShift), SideOf(b, ShortcutModifiers.Shift, ShortcutModifiers.LeftShift, ShortcutModifiers.RightShift))
         && SidesOverlap(SideOf(a, ShortcutModifiers.Alt, ShortcutModifiers.LeftAlt, ShortcutModifiers.RightAlt), SideOf(b, ShortcutModifiers.Alt, ShortcutModifiers.LeftAlt, ShortcutModifiers.RightAlt));
 
-    // Versão "qualquer lado" da combinação (LeftCtrl vira Ctrl etc.), que é como o jogo enxerga.
     private static ShortcutModifiers Generic(ShortcutModifiers m)
     {
         var result = ShortcutModifiers.None;
