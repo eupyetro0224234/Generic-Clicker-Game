@@ -1,28 +1,40 @@
-
 <Project>
-  <Target Name="Clean"
-          AfterTargets="Clean">
+  <Target Name="GcgCleanExtras" AfterTargets="Clean">
     <PropertyGroup>
-      <ModloaderGameDir>$(MSBuildThisFileDirectory)GenericClickerGame_Modloader\Game\</ModloaderGameDir>
+      <GcgRoot>$(MSBuildThisFileDirectory)</GcgRoot>
+      <GcgModloaderGameDir>$(GcgRoot)GenericClickerGame_Modloader\Game\</GcgModloaderGameDir>
     </PropertyGroup>
 
     <ItemGroup>
-      <FoldersToClean Include="$(MSBuildThisFileDirectory)GenericClickerGame\**\bin" />
-      <FoldersToClean Include="$(MSBuildThisFileDirectory)GenericClickerGame\**\obj" />
-      <FoldersToClean Include="$(MSBuildThisFileDirectory)GenericClickerGame_Android\**\bin" />
-      <FoldersToClean Include="$(MSBuildThisFileDirectory)GenericClickerGame_Android\**\obj" />
-      <FoldersToClean Include="$(MSBuildThisFileDirectory)GenericClickerGame_Backend\**\bin" />
-      <FoldersToClean Include="$(MSBuildThisFileDirectory)GenericClickerGame_Backend\**\obj" />
+      <GcgFoldersToClean Include="$(MSBuildProjectDirectory)\bin" />
+      <GcgFoldersToClean Include="$(MSBuildProjectDirectory)\obj" />
+      <GcgFoldersToClean Include="$(MSBuildProjectDirectory)\Content\bin" />
+      <GcgFoldersToClean Include="$(MSBuildProjectDirectory)\Content\obj" />
+
+      <GcgFoldersToClean Include="$(GcgRoot)GenericClickerGame_Modloader\dist" />
+      <GcgFoldersToClean Include="$(GcgRoot)GenericClickerGame_Launcher\dist" />
+
+      <GcgFoldersToClean Include="$(GcgRoot)GCGModloader_Mods\ShortcutTestMod\bin" />
+      <GcgFoldersToClean Include="$(GcgRoot)GCGModloader_Mods\ShortcutTestMod\obj" />
+      <GcgFoldersToClean Include="$(GcgRoot)GCGModloader_Mods\Unlimited MiniEvents\bin" />
+      <GcgFoldersToClean Include="$(GcgRoot)GCGModloader_Mods\Unlimited MiniEvents\obj" />
+
+      <GcgFoldersToClean Include="$(GcgRoot)0.0.01\__pycache__" />
+      <GcgFoldersToClean Include="$(GcgRoot)0.0.06.1 (legacy)\__pycache__" />
+      <GcgFoldersToClean Include="$(GcgRoot)0.0.06.1 (legacy)\game_code\__pycache__" />
+      <GcgFoldersToClean Include="$(GcgRoot)0.0.06.1 (legacy)\game_mods\__pycache__" />
+      <GcgFoldersToClean Include="$(GcgRoot)0.0.06.1 (legacy)\game_assets\__pycache__" />
+      <GcgFoldersToClean Include="$(GcgRoot)GenericClickerGame\__pycache__" />
     </ItemGroup>
 
-    <RemoveDir Directories="@(FoldersToClean)" />
+    <RemoveDir Directories="@(GcgFoldersToClean)" ContinueOnError="true" />
 
-    <ItemGroup Condition="Exists('$(ModloaderGameDir)')">
-      <ModloaderGameFiles Include="$(ModloaderGameDir)**\*" />
-      <ModloaderGameFolders Include="$([System.IO.Directory]::GetDirectories('$(ModloaderGameDir)'))" />
+    <ItemGroup Condition="Exists('$(GcgModloaderGameDir)')">
+      <GcgModloaderGameFiles Include="$(GcgModloaderGameDir)**\*" />
+      <GcgModloaderGameFolders Include="$([System.IO.Directory]::GetDirectories('$(GcgModloaderGameDir)'))" />
     </ItemGroup>
 
-    <Delete Files="@(ModloaderGameFiles)" ContinueOnError="true" />
-    <RemoveDir Directories="@(ModloaderGameFolders)" ContinueOnError="true" />
+    <Delete Files="@(GcgModloaderGameFiles)" ContinueOnError="true" />
+    <RemoveDir Directories="@(GcgModloaderGameFolders)" ContinueOnError="true" />
   </Target>
 </Project>

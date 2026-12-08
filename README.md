@@ -1,7 +1,7 @@
 # Generic Clicker Game
 
 [![Projeto no Itch.io](https://i.postimg.cc/hPsCTZ9m/image.png)](https://eupyetro022.itch.io/generic-clicker-game)
-![Versão](https://img.shields.io/badge/version-0.7-yellow)
+![Versão](https://img.shields.io/badge/version-0.7.1-yellow)
 ![Downloads](https://img.shields.io/github/downloads/eupyetro0224234/Generic-Clicker-Game/total)
 ![Licença](https://img.shields.io/badge/license-Proprietária%20Customizada-blue)
 
@@ -79,13 +79,13 @@ Em conjunto com um amigo meu, está sendo desenvolvido um modloader mais fácil 
 
 **Por ser complicado ir portando o código conforme eu vou o modificando, por um bom tempo somente o windows terá suporte. Após o lançamento da 0.7 e de ter um sistema agradável pra mods, eu focarei nas outras plataformas, principalmente o android. Usando o [GameHub](https://gamehubemulator.com/), é possível jogar no celular**
 
-- Preciso do .net instalado?
+- Preciso do .NET instalado?
 
-**Baixando o setup ou a pasta das releases, não. Mas caso você clome o repositório e queira o executar no seu pc, sim.**
+**Baixando a pasta do jogo nas releases, não. Mas caso você clone o repositório e queira executá-lo no seu PC, sim.**
 
 - Os dados salvos de uma versão funcionam em outra?
 
-**Infelizmente não funcionavam bem da 0.7 para baixo. Pois o arquivo de save era atualizado a cada segundo, seja por novas adições ou por organização. Agora, finalmente ele deu uma estabilizada e problemas como vocÊ perder seu save por atualizar, não aconterão mais**
+**Infelizmente não funcionavam bem da 0.7 para baixo. Pois o arquivo de save era atualizado a cada segundo, seja por novas adições ou por organização. Agora, finalmente ele deu uma estabilizada e problemas como você perder seu save por atualizar, não acontecerão mais**
 
 ## Contato
 Pyetro — ehopyetro@gmail.com
@@ -94,7 +94,39 @@ Pyetro — ehopyetro@gmail.com
 * [Minecraft Wiki](https://pt.minecraft.wiki/w/Livro_Encantado): Gif do Livro Encantado
 
 ## Changelogs
- <details> <summary> 0.7 - 02/12/26 </summary>
+<details> <summary> 0.7.1 - 08/12/26 </summary>
+
+Uma atualização pequena para corrigir o que deixei passar na 0.7 e trazer algumas pequenas adições.
+
+**Configurações**
+
+- Lógica de formatar pontuação recolocada, utilizando uma configuração para alternar agora,
+
+**Conquistas**
+
+- Nova conquista.
+- Ao conseguir uma conquista roubando, você tem a possibilidade de torna-la verídica.
+
+**Estatísticas**
+
+- As estatísticas agora vão sendo liberadas aos poucos, conforme você realiza as ações correspondentes.
+- Adicionadas novas estatísticas.
+- Nova estatística "Versões Jogadas". O save agora registra cada versão em que você abriu o jogo e quando abriu pela primeira vez.
+- Timers formatados.
+
+**Eventos**
+
+- Adicionado um som próprio ao receber itens dos eventos.
+
+**Outras mudanças**
+
+- Limpeza de códigos e otimizações gerais.
+- Correção de diversos bugs e pequenos ajustes.
+- Bug de ao sair e voltar da janela, a tela piscava resolvido.
+
+</details>
+
+<details> <summary> 0.7 - 02/12/26 </summary>
 
 Bom, depois de bastante trabalho, finalmente saiu a v0.7! Essa versão foi praticamente uma reconstrução completa do jogo, com visual renovado, melhorias de desempenho e diversas mudanças nos sistemas já existentes. Por conta dessa reconstrução, infelizmente, os saves das versões anteriores não são compatíveis.
 

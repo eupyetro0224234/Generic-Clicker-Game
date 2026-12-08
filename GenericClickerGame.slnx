@@ -7,4 +7,8 @@
   </Folder>
   <Project Path="GenericClickerGame/GenericClickerGame.csproj" />
   <Project Path="GenericClickerGame_Android/GenericClickerGame_Android.csproj" />
+  <Folder Name="/GenericClickerGame_Launcher/">
+    <Project Path="GenericClickerGame_Launcher/GenericClickerGame_Launcher.csproj" />
+    <Project Path="GenericClickerGame_Launcher/GameReference/GenericClickerGame.Ref.csproj" />
+  </Folder>
 </Solution>
